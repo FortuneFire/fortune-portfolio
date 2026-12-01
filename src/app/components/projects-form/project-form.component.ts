@@ -3,6 +3,7 @@ import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators, For
 import { CommonModule } from '@angular/common';
 import { PortfolioService, Project } from '../../services/portfolio.service';
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { RichTextEditorComponent } from '../rich-text-editor/rich-text-editor.component';
 
 // Predefined Categories
 const PORTFOLIO_CATEGORIES = [
@@ -34,7 +35,7 @@ const SKILLS_CATALOGUE = [
 @Component({
   selector: 'app-project-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RichTextEditorComponent],
   templateUrl: './project-form.component.html',
   styleUrls: ['./project-form.component.css']
 })

@@ -21,8 +21,13 @@
       </div>
 
       <div class="input-group">
-        <label for="description">Full Description</label>
-        <textarea id="description" formControlName="description" rows="5" placeholder="Describe the project goals, challenges, and results..."></textarea>
+        <label id="description-label">Full Description</label>
+        <app-rich-text-editor
+          formControlName="description"
+          ariaLabelledby="description-label"
+          placeholder="Describe the project goals, challenges, and results..."
+          [maxLength]="2000">
+        </app-rich-text-editor>
       </div>
 
       <div class="selection-row">

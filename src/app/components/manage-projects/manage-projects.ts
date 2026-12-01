@@ -15,6 +15,7 @@ import {
 } from '@angular/cdk/drag-drop';
 
 import { PortfolioService, Project } from '../../services/portfolio.service';
+import { RichTextEditorComponent } from '../rich-text-editor/rich-text-editor.component';
 
 /**
  * Master Categories
@@ -79,7 +80,8 @@ const SKILLS_CATALOGUE: { category: string; skills: string[] }[] = [
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
-    DragDropModule
+    DragDropModule,
+    RichTextEditorComponent
   ],
   templateUrl: './manage-projects.html',
   styleUrls: ['./manage-projects.css']

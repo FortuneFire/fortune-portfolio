@@ -1,0 +1,242 @@
+<div class="rte" [class.rte-focused]="focused" [class.rte-disabled]="disabled">
+
+  <div class="rte-toolbar" role="toolbar" aria-label="Text formatting">
+
+    <!-- ===== Headings ===== -->
+    <button
+      type="button"
+      class="rte-btn rte-btn-text"
+      [class.is-active]="isActive('heading', { level: 1 })"
+      [attr.aria-pressed]="isActive('heading', { level: 1 })"
+      [disabled]="disabled"
+      aria-label="Heading level 1"
+      title="Heading 1"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleHeading(1)">
+      H1
+    </button>
+
+    <button
+      type="button"
+      class="rte-btn rte-btn-text"
+      [class.is-active]="isActive('heading', { level: 2 })"
+      [attr.aria-pressed]="isActive('heading', { level: 2 })"
+      [disabled]="disabled"
+      aria-label="Heading level 2"
+      title="Heading 2"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleHeading(2)">
+      H2
+    </button>
+
+    <button
+      type="button"
+      class="rte-btn rte-btn-text"
+      [class.is-active]="isActive('heading', { level: 3 })"
+      [attr.aria-pressed]="isActive('heading', { level: 3 })"
+      [disabled]="disabled"
+      aria-label="Heading level 3"
+      title="Heading 3"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleHeading(3)">
+      H3
+    </button>
+
+    <span class="rte-divider" aria-hidden="true"></span>
+
+    <!-- ===== Inline marks ===== -->
+    <button
+      type="button"
+      class="rte-btn"
+      [class.is-active]="isActive('bold')"
+      [attr.aria-pressed]="isActive('bold')"
+      [disabled]="disabled"
+      aria-label="Bold"
+      title="Bold"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleBold()">
+      <mat-icon aria-hidden="true">format_bold</mat-icon>
+    </button>
+
+    <button
+      type="button"
+      class="rte-btn"
+      [class.is-active]="isActive('italic')"
+      [attr.aria-pressed]="isActive('italic')"
+      [disabled]="disabled"
+      aria-label="Italic"
+      title="Italic"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleItalic()">
+      <mat-icon aria-hidden="true">format_italic</mat-icon>
+    </button>
+
+    <button
+      type="button"
+      class="rte-btn"
+      [class.is-active]="isActive('strike')"
+      [attr.aria-pressed]="isActive('strike')"
+      [disabled]="disabled"
+      aria-label="Strikethrough"
+      title="Strikethrough"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleStrike()">
+      <mat-icon aria-hidden="true">format_strikethrough</mat-icon>
+    </button>
+
+    <button
+      type="button"
+      class="rte-btn"
+      [class.is-active]="isActive('code')"
+      [attr.aria-pressed]="isActive('code')"
+      [disabled]="disabled"
+      aria-label="Inline code"
+      title="Inline code"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleCode()">
+      <mat-icon aria-hidden="true">code</mat-icon>
+    </button>
+
+    <span class="rte-divider" aria-hidden="true"></span>
+
+    <!-- ===== Lists ===== -->
+    <button
+      type="button"
+      class="rte-btn"
+      [class.is-active]="isActive('bulletList')"
+      [attr.aria-pressed]="isActive('bulletList')"
+      [disabled]="disabled"
+      aria-label="Bulleted list"
+      title="Bulleted list"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleBulletList()">
+      <mat-icon aria-hidden="true">format_list_bulleted</mat-icon>
+    </button>
+
+    <button
+      type="button"
+      class="rte-btn"
+      [class.is-active]="isActive('orderedList')"
+      [attr.aria-pressed]="isActive('orderedList')"
+      [disabled]="disabled"
+      aria-label="Numbered list"
+      title="Numbered list"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleOrderedList()">
+      <mat-icon aria-hidden="true">format_list_numbered</mat-icon>
+    </button>
+
+    <span class="rte-divider" aria-hidden="true"></span>
+
+    <!-- ===== Block elements ===== -->
+    <button
+      type="button"
+      class="rte-btn"
+      [class.is-active]="isActive('blockquote')"
+      [attr.aria-pressed]="isActive('blockquote')"
+      [disabled]="disabled"
+      aria-label="Blockquote"
+      title="Blockquote"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleBlockquote()">
+      <mat-icon aria-hidden="true">format_quote</mat-icon>
+    </button>
+
+    <button
+      type="button"
+      class="rte-btn"
+      [class.is-active]="isActive('codeBlock')"
+      [attr.aria-pressed]="isActive('codeBlock')"
+      [disabled]="disabled"
+      aria-label="Code block"
+      title="Code block"
+      (mousedown)="keepFocus($event)"
+      (click)="toggleCodeBlock()">
+      <mat-icon aria-hidden="true">data_object</mat-icon>
+    </button>
+
+    <button
+      type="button"
+      class="rte-btn"
+      [disabled]="disabled"
+      aria-label="Horizontal rule"
+      title="Horizontal rule"
+      (mousedown)="keepFocus($event)"
+      (click)="setHorizontalRule()">
+      <mat-icon aria-hidden="true">horizontal_rule</mat-icon>
+    </button>
+
+    <span class="rte-divider" aria-hidden="true"></span>
+
+    <!-- ===== Link ===== -->
+    <button
+      type="button"
+      class="rte-btn"
+      [class.is-active]="isActive('link')"
+      [attr.aria-pressed]="isActive('link')"
+      [disabled]="disabled"
+      aria-label="Link"
+      title="Insert or edit link"
+      (mousedown)="keepFocus($event)"
+      (click)="setLink()">
+      <mat-icon aria-hidden="true">link</mat-icon>
+    </button>
+
+    <span class="rte-divider" aria-hidden="true"></span>
+
+    <!-- ===== History ===== -->
+    <button
+      type="button"
+      class="rte-btn"
+      [disabled]="disabled || !canUndo"
+      aria-label="Undo"
+      title="Undo"
+      (mousedown)="keepFocus($event)"
+      (click)="undo()">
+      <mat-icon aria-hidden="true">undo</mat-icon>
+    </button>
+
+    <button
+      type="button"
+      class="rte-btn"
+      [disabled]="disabled || !canRedo"
+      aria-label="Redo"
+      title="Redo"
+      (mousedown)="keepFocus($event)"
+      (click)="redo()">
+      <mat-icon aria-hidden="true">redo</mat-icon>
+    </button>
+
+    <span class="rte-divider" aria-hidden="true"></span>
+
+    <!-- ===== Clear formatting ===== -->
+    <button
+      type="button"
+      class="rte-btn"
+      [disabled]="disabled"
+      aria-label="Clear formatting"
+      title="Clear formatting"
+      (mousedown)="keepFocus($event)"
+      (click)="clearFormatting()">
+      <mat-icon aria-hidden="true">format_clear</mat-icon>
+    </button>
+  </div>
+
+  <div class="rte-surface" [style.min-height.px]="minHeight">
+    <div #host class="rte-host"></div>
+  </div>
+</div>
+
+<p
+  *ngIf="maxLength > 0"
+  class="rte-count"
+  [class.rte-count-warn]="nearLimit"
+  [class.rte-count-limit]="atLimit"
+  aria-live="polite"
+>
+  <span [class.rte-count-warn]="nearLimit" [class.rte-count-limit]="atLimit">
+    {{ characterCount }} / {{ maxLength }}
+  </span>
+  <span class="rte-count-sep" aria-hidden="true">·</span>
+  <span>{{ wordCount }} {{ wordCount === 1 ? 'word' : 'words' }}</span>
+</p>
