@@ -9,7 +9,8 @@ import {
   updateDoc,
   deleteDoc,
   addDoc,
-  writeBatch
+  writeBatch,
+  Timestamp
 } from '@angular/fire/firestore';
 
 import {
@@ -26,6 +27,7 @@ import { map } from 'rxjs/operators';
 // ----- PROJECT MODEL -----
 
 export interface Project {
+  // Core fields (existing)
   id?: string;
   title: string;
   highlight: string;
@@ -35,6 +37,23 @@ export interface Project {
   keyIMG?: string;
   gallery?: string[];
   order?: number;
+
+  // New fields: Slug and publication
+  slug?: string;              // URL-friendly identifier
+  published?: boolean;        // Publication status
+  publishedAt?: Timestamp;    // Timestamp when published
+
+  // New fields: Web presence
+  liveUrl?: string;           // Live project URL
+  githubUrl?: string;         // GitHub repository URL
+
+  // New fields: SEO metadata
+  seoTitle?: string;          // Meta title (defaults to title)
+  seoDescription?: string;    // Meta description (defaults to highlight)
+
+  // New fields: Timestamps
+  createdAt?: Timestamp;      // Creation timestamp
+  updatedAt?: Timestamp;      // Last update timestamp
 }
 
 @Injectable({
@@ -88,11 +107,38 @@ export class PortfolioService {
       description: project.description,
       categories: project.categories,
       skills: project.skills,
+      ...(project.slug !== undefined && {
+        slug: project.slug
+      }),
+      ...(project.published !== undefined && {
+        published: project.published
+      }),
+      ...(project.publishedAt !== undefined && {
+        publishedAt: project.publishedAt
+      }),
+      ...(project.liveUrl !== undefined && {
+        liveUrl: project.liveUrl
+      }),
+      ...(project.githubUrl !== undefined && {
+        githubUrl: project.githubUrl
+      }),
+      ...(project.seoTitle !== undefined && {
+        seoTitle: project.seoTitle
+      }),
+      ...(project.seoDescription !== undefined && {
+        seoDescription: project.seoDescription
+      }),
       ...(project.keyIMG !== undefined && {
         keyIMG: project.keyIMG
       }),
       ...(project.gallery !== undefined && {
         gallery: project.gallery
+      }),
+      ...(project.order !== undefined && {
+        order: project.order
+      }),
+      ...(project.updatedAt !== undefined && {
+        updatedAt: project.updatedAt
       })
     };
 
