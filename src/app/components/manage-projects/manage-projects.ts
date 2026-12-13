@@ -5,7 +5,8 @@ import {
   ReactiveFormsModule,
   FormGroup,
   FormBuilder,
-  FormArray
+  FormArray,
+  Validators
 } from '@angular/forms';
 
 import {
@@ -15,6 +16,7 @@ import {
 } from '@angular/cdk/drag-drop';
 
 import { PortfolioService, Project } from '../../services/portfolio.service';
+import { normalizeProjectSlug } from '../../services/project-slug';
 import { RichTextEditorComponent } from '../rich-text-editor/rich-text-editor.component';
 
 /**
@@ -93,6 +95,7 @@ export class ManageProjectsComponent implements OnInit {
   projects: Project[] = [];
   selectedProject: Project | null = null;
   projectForm!: FormGroup;
+  slugManuallyEdited = false;
 
   isUploading = false;
   isReordering = false;
@@ -188,6 +191,7 @@ export class ManageProjectsComponent implements OnInit {
 
     this.projectForm = this.fb.group({
       title: [project.title || ''],
+      slug: [project.slug || normalizeProjectSlug(project.title), Validators.required],
       highlight: [project.highlight || ''],
       description: [project.description || ''],
       categories: this.fb.array(
@@ -201,6 +205,7 @@ export class ManageProjectsComponent implements OnInit {
         (project.gallery || []).map(value => this.fb.control(value))
       )
     });
+    this.slugManuallyEdited = !!project.slug;
 
     this.keyImageFile = null;
     this.keyImagePreview = project.keyIMG || null;
@@ -222,6 +227,19 @@ export class ManageProjectsComponent implements OnInit {
 
   get gallery(): FormArray {
     return this.projectForm.get('gallery') as FormArray;
+  }
+
+  suggestSlugFromTitle(): void {
+    if (this.slugManuallyEdited) return;
+
+    const title = this.projectForm.get('title')?.value ?? '';
+    this.projectForm.get('slug')?.setValue(normalizeProjectSlug(title), {
+      emitEvent: false
+    });
+  }
+
+  onSlugInput(): void {
+    this.slugManuallyEdited = true;
   }
 
   // -----------------------------
@@ -544,6 +562,7 @@ export class ManageProjectsComponent implements OnInit {
   cancelEdit(): void {
     this.selectedProject = null;
     this.projectForm = this.fb.group({});
+    this.slugManuallyEdited = false;
 
     this.keyImageFile = null;
     this.keyImagePreview = null;
@@ -603,6 +622,7 @@ export class ManageProjectsComponent implements OnInit {
       const updates: Project = {
         ...this.selectedProject,
         title: formValue.title,
+        slug: normalizeProjectSlug(formValue.slug ?? ''),
         highlight: formValue.highlight,
         description: formValue.description,
         categories: formValue.categories,

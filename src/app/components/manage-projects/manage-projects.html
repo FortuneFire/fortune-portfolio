@@ -147,6 +147,18 @@
             formControlName="title"
             placeholder="Enter project title"
             required
+            (input)="suggestSlugFromTitle()"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="slug">Project Slug</label>
+          <input
+            id="slug"
+            type="text"
+            formControlName="slug"
+            placeholder="project-slug"
+            (input)="onSlugInput()"
           />
         </div>
 

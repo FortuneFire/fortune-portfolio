@@ -2,6 +2,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators, FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { PortfolioService, Project } from '../../services/portfolio.service';
+import { normalizeProjectSlug } from '../../services/project-slug';
 import {
   Storage,
   ref,
@@ -54,6 +55,7 @@ export class ProjectFormComponent implements OnInit {
   editingId: string | null = null;
   existingData: Project | null = null;
   isUploading = false;
+  slugManuallyEdited = false;
 
   // Master Data
   projects: Project[] = []; // Used to pull in old categories/skills
@@ -85,6 +87,7 @@ export class ProjectFormComponent implements OnInit {
   private initForm(): void {
     this.projectForm = this.fb.group({
       title: ['', Validators.required],
+      slug: ['', Validators.required],
       highlight: ['', Validators.required],
       description: ['', Validators.required],
       categories: this.fb.array([]), // Now holds string values
@@ -103,10 +106,12 @@ export class ProjectFormComponent implements OnInit {
     this.editingId = project.id || null;
     this.existingData = project;
     this.keyImagePreview = project.keyIMG || null;
+    this.slugManuallyEdited = !!project.slug;
 
     // 1. Patch basic fields
     this.projectForm.patchValue({
       title: project.title,
+      slug: project.slug || normalizeProjectSlug(project.title),
       highlight: project.highlight,
       description: project.description
     });
@@ -126,6 +131,19 @@ export class ProjectFormComponent implements OnInit {
         this.skillsFormArray.push(this.fb.control(skill));
       });
     }
+  }
+
+  suggestSlugFromTitle(): void {
+    if (this.slugManuallyEdited) return;
+
+    const title = this.projectForm.get('title')?.value ?? '';
+    this.projectForm.get('slug')?.setValue(normalizeProjectSlug(title), {
+      emitEvent: false
+    });
+  }
+
+  onSlugInput(): void {
+    this.slugManuallyEdited = true;
   }
 
   // --- Getters ---
@@ -359,10 +377,12 @@ export class ProjectFormComponent implements OnInit {
       // 3. Get the arrays directly from the form (no more boolean mapping!)
       const selectedCats = this.projectForm.value.categories;
       const selectedSkills = this.projectForm.value.skills;
+      const slug = normalizeProjectSlug(this.projectForm.value.slug ?? '');
 
       // 4. Construct Data Object
       const projectData: Project = {
         title: this.projectForm.value.title,
+        slug,
         highlight: this.projectForm.value.highlight,
         description: this.projectForm.value.description,
         categories: selectedCats,
@@ -394,6 +414,7 @@ export class ProjectFormComponent implements OnInit {
     this.projectForm.reset();
     this.editingId = null;
     this.existingData = null;
+    this.slugManuallyEdited = false;
     this.keyImageFile = null;
     this.keyImagePreview = null;
     this.galleryFiles = [];

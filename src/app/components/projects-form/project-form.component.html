@@ -12,7 +12,12 @@
 
       <div class="input-group">
         <label for="title">Project Title</label>
-        <input id="title" type="text" formControlName="title" placeholder="e.g. E-Commerce Platform">
+        <input id="title" type="text" formControlName="title" placeholder="e.g. E-Commerce Platform" (input)="suggestSlugFromTitle()">
+      </div>
+
+      <div class="input-group">
+        <label for="slug">Project Slug</label>
+        <input id="slug" type="text" formControlName="slug" placeholder="e.g. e-commerce-platform" (input)="onSlugInput()">
       </div>
 
       <div class="input-group">
