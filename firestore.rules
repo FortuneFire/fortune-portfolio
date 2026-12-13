@@ -3,10 +3,17 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Helper function to check if user is administrator
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == '3GNemwBEgzRUvKUBNjvUSrWtMnz1';
+    }
+
     // Portfolio projects collection
     match /projects/{projectId} {
-      allow read: if true;
-      allow write: if request.auth != null;
+      allow read: if true;                    // Public read access
+      allow create: if isAdmin();              // Only admin can create
+      allow update: if isAdmin();              // Only admin can update
+      allow delete: if isAdmin();              // Only admin can delete
     }
 
     // Default security protection

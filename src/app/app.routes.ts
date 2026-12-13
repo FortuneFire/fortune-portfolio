@@ -50,6 +50,8 @@ import { DashboardComponent } from './components/dashboard/dashboard.component';
 import { ProjectFormComponent } from './components/projects-form/project-form.component';
 import { ManageProjectsComponent } from './components/manage-projects/manage-projects';
 
+import { adminGuard } from './auth/admin-guard';
+
 export const appRoutes: Routes = [
 
   /* =====================
@@ -69,12 +71,13 @@ export const appRoutes: Routes = [
   },
 
   /* =====================
-     DASHBOARD ROUTES
+     DASHBOARD ROUTES (ADMIN ONLY)
   ===================== */
 
   {
     path: 'dashboard',
     component: DashboardLayoutComponent,
+    canActivateChild: [adminGuard],
     children: [
       { path: '', component: DashboardComponent },
       { path: 'add', component: ProjectFormComponent },
