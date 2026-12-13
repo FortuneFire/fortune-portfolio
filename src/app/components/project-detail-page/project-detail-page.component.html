@@ -1,0 +1,20 @@
+<ng-container *ngIf="state$ | async as state">
+  <app-project-detail
+    *ngIf="state.status === 'loaded'"
+    [project]="state.project"
+    (back)="backToPortfolio()">
+  </app-project-detail>
+
+  <section class="project-status" *ngIf="state.status !== 'loaded'">
+    <p *ngIf="state.status === 'loading'" role="status">Loading project...</p>
+    <ng-container *ngIf="state.status === 'not-found'">
+      <h1>Project not found</h1>
+      <p>We couldn't find a project at this address.</p>
+    </ng-container>
+    <ng-container *ngIf="state.status === 'error'">
+      <h1>Unable to load project</h1>
+      <p>Something went wrong while loading this project. Please try again later.</p>
+    </ng-container>
+    <a routerLink="/portfolio" [queryParams]="portfolioQueryParams">Back to Projects</a>
+  </section>
+</ng-container>

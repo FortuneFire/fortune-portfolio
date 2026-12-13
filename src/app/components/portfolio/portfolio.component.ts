@@ -2,30 +2,39 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PortfolioService, Project } from '../../services/portfolio.service';
 import { HostListener } from '@angular/core';
-import { ProjectDetailComponent } from '../project-detail/project-detail.component';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-portfolio',
   standalone: true,
-  imports: [CommonModule, ProjectDetailComponent],
+  imports: [CommonModule, RouterLink],
   templateUrl: './portfolio.component.html',
   styleUrls: ['./portfolio.component.css'],
 })
 export class PortfolioComponent implements OnInit, OnDestroy {
-  selectedCard: Project | null = null;
   selectedFilter = 'All';
   filterMenuOpen = false;
 
   projects: Project[] = [];
   filteredProjects: Project[] = [];
   project_filter_categories: string[] = [];
-  private portfolioSubscription: any;
+  private subscriptions = new Subscription();
 
-  constructor(private portfolioService: PortfolioService) {}
+  constructor(
+    private portfolioService: PortfolioService,
+    private route: ActivatedRoute,
+    private router: Router
+  ) {}
 
   ngOnInit(): void {
     // Live subscription to your 'projects' collection
-    this.portfolioSubscription = this.portfolioService.getProjects().subscribe({
+    this.subscriptions.add(this.route.queryParamMap.subscribe(params => {
+      this.selectedFilter = params.get('category') || 'All';
+      this.applyFilter();
+    }));
+
+    this.subscriptions.add(this.portfolioService.getProjects().subscribe({
       next: (projects) => {
 
         this.projects = projects;
@@ -41,7 +50,7 @@ export class PortfolioComponent implements OnInit, OnDestroy {
         ];
       },
       error: (err) => console.error('❌ Firestore error:', err)
-    });
+    }));
   }
 
   toggleFilterMenu(): void {
@@ -52,6 +61,12 @@ export class PortfolioComponent implements OnInit, OnDestroy {
     this.selectedFilter = category;
     this.filterMenuOpen = false;
     this.applyFilter();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { category: category === 'All' ? null : category },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
   }
 
   @HostListener('document:click')
@@ -65,19 +80,7 @@ export class PortfolioComponent implements OnInit, OnDestroy {
       : this.projects.filter(p => (p.categories ?? []).includes(this.selectedFilter));
   }
 
-  onCardClick(project: Project): void {
-    this.selectedCard = project;
+  ngOnDestroy(): void {
+    this.subscriptions.unsubscribe();
   }
-
-  backToCards(): void {
-    this.selectedCard = null;
-  }
-
-ngOnDestroy(): void {
-  // Clean up subscription to prevent memory leak
-  if (this.portfolioSubscription) {
-    this.portfolioSubscription.unsubscribe();
-  }
-}
-
 }

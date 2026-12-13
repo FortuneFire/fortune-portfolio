@@ -43,6 +43,7 @@ import { DashboardLayoutComponent } from './layouts/dashboard-layout/dashboard-l
 
 import { HomeComponent } from './components/home/home.component';
 import { PortfolioComponent } from './components/portfolio/portfolio.component';
+import { ProjectDetailPageComponent } from './components/project-detail-page/project-detail-page.component';
 import { SignInComponent } from './components/sign-in/sign-in.component';
 import { ContactComponent } from './components/contact/contact.component';
 
@@ -66,6 +67,7 @@ export const appRoutes: Routes = [
       { path: '', component: HomeComponent },
       { path: 'about', component: About },
       { path: 'portfolio', component: PortfolioComponent },
+      { path: 'projects/:slug', component: ProjectDetailPageComponent },
       { path: 'contact', component: ContactComponent },
       { path: 'sign-in', component: SignInComponent }
     ]

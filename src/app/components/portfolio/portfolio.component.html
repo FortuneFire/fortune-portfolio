@@ -1,4 +1,4 @@
-<div class="portfolio-page" *ngIf="!selectedCard">
+<div class="portfolio-page">
 
   <!-- ================= PROJECT GRID ================= -->
   <section>
@@ -42,10 +42,13 @@
 
     <div class="projects-grid">
 
-      <div
+      <a
         class="project-card"
         *ngFor="let project of filteredProjects"
-        (click)="onCardClick(project)">
+        [routerLink]="project.slug ? ['/projects', project.slug] : null"
+        [queryParams]="{ category: selectedFilter === 'All' ? null : selectedFilter }"
+        [attr.aria-disabled]="!project.slug ? 'true' : null"
+        [attr.aria-label]="project.slug ? 'View ' + project.title : project.title + ' (project link unavailable)'">
 
         <div class="project-image">
           <img
@@ -61,19 +64,13 @@
           </p>
 
           <span class="view-project">
-            View Project →
+            {{ project.slug ? 'View Project →' : 'Project link unavailable' }}
           </span>
         </div>
 
-      </div>
+      </a>
 
     </div>
   </section>
 
 </div>
-
-<app-project-detail
-  *ngIf="selectedCard as project"
-  [project]="project"
-  (back)="backToCards()">
-</app-project-detail>

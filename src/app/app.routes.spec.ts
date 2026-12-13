@@ -9,6 +9,60 @@ import { appRoutes } from './app.routes';
 import { ADMIN_UID } from './auth/admin-identity';
 import { AuthenticationService } from './auth/authentication.service';
 import { PortfolioService } from './services/portfolio.service';
+import { ProjectDetailPageComponent } from './components/project-detail-page/project-detail-page.component';
+import { PublicLayoutComponent } from './layouts/public-layout/public-layout.component';
+
+describe('Public project detail route', () => {
+  it('is a public layout child before the wildcard and loads on direct navigation', async () => {
+    const publicRoute = appRoutes.find(route => route.component === PublicLayoutComponent);
+    expect(publicRoute?.children?.find(route => route.path === 'projects/:slug')?.component)
+      .toBe(ProjectDetailPageComponent);
+    expect(appRoutes.indexOf(publicRoute!)).toBeLessThan(appRoutes.findIndex(route => route.path === '**'));
+
+    const project = {
+      id: '1', slug: 'example', title: 'Example project', highlight: '', description: '',
+      categories: ['Web'], skills: []
+    };
+    const lookup = jasmine.createSpy('getProjectBySlug').and.resolveTo(project);
+    const auth = jasmine.createSpyObj('AuthenticationService', ['getAuthState']);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(appRoutes),
+        { provide: PortfolioService, useValue: { getProjectBySlug: lookup, getProjects: () => of([project]) } },
+        { provide: Auth, useValue: { onAuthStateChanged: (next: (user: null) => void) => {
+          next(null);
+          return () => {};
+        } } },
+        { provide: AuthenticationService, useValue: auth }
+      ]
+    });
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/projects/example');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/projects/example');
+    expect(harness.routeNativeElement?.querySelector('app-project-detail h1')?.textContent)
+      .toContain('Example project');
+    expect(lookup).toHaveBeenCalledOnceWith('example');
+    expect(auth.getAuthState).not.toHaveBeenCalled();
+
+    await harness.navigateByUrl('/portfolio?category=Web');
+    harness.routeNativeElement?.querySelector<HTMLAnchorElement>('.project-card')?.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/projects/example?category=Web');
+    expect(harness.routeNativeElement?.querySelector('app-project-detail h1')?.textContent)
+      .toContain('Example project');
+    harness.routeNativeElement?.querySelector<HTMLButtonElement>('.back-link')?.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/portfolio?category=Web');
+    expect(harness.routeNativeElement?.querySelector('.filter.active')?.textContent).toContain('Web');
+  });
+});
 
 describe('Project slug migration dashboard route', () => {
   const auth = jasmine.createSpyObj('AuthenticationService', ['getAuthState']);

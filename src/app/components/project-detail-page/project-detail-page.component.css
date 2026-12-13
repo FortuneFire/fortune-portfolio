@@ -1,0 +1,10 @@
+.project-status {
+  max-width: var(--container-width);
+  margin: 0 auto;
+  padding: 10rem 1.5rem 5rem;
+}
+
+.project-status a {
+  display: inline-block;
+  margin-top: 1rem;
+}

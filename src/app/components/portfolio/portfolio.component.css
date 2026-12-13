@@ -189,6 +189,7 @@
 ================================ */
 
 .project-card {
+  display: block;
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
@@ -208,6 +209,19 @@
   transition:
     transform var(--transition-normal),
     box-shadow var(--transition-normal);
+}
+
+.project-card[aria-disabled="true"] {
+  cursor: default;
+}
+
+.project-card:focus-visible .project-overlay,
+.project-card:focus-visible .project-overlay h3,
+.project-card:focus-visible .project-overlay p,
+.project-card:focus-visible .view-project {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 .project-card:hover {
