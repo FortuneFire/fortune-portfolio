@@ -1,20 +1,45 @@
 <ng-container *ngIf="state$ | async as state">
-  <app-project-detail
-    *ngIf="state.status === 'loaded'"
-    [project]="state.project"
-    (back)="backToPortfolio()">
-  </app-project-detail>
+  <main *ngIf="state.status === 'loaded'" #projectContent tabindex="-1" aria-label="Project details">
+    <app-project-detail
+      [project]="state.project"
+      (back)="backToPortfolio()">
+    </app-project-detail>
+  </main>
 
   <section class="project-status" *ngIf="state.status !== 'loaded'">
-    <p *ngIf="state.status === 'loading'" role="status">Loading project...</p>
-    <ng-container *ngIf="state.status === 'not-found'">
-      <h1>Project not found</h1>
-      <p>We couldn't find a project at this address.</p>
-    </ng-container>
-    <ng-container *ngIf="state.status === 'error'">
-      <h1>Unable to load project</h1>
-      <p>Something went wrong while loading this project. Please try again later.</p>
-    </ng-container>
-    <a routerLink="/portfolio" [queryParams]="portfolioQueryParams">Back to Projects</a>
+    <div class="status-card" #statusCard>
+      <div *ngIf="state.status === 'loading'">
+        <h1>Loading project...</h1>
+        <p>Getting the project details ready.</p>
+        <div class="loading-placeholder" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+      </div>
+      <div *ngIf="state.status === 'not-found'">
+        <h1 #notFoundHeading tabindex="-1">Project not found</h1>
+        <p>We couldn't find a project at this address. Explore the portfolio to discover more work.</p>
+      </div>
+      <div *ngIf="state.status === 'error'">
+        <h1>Unable to load project</h1>
+        <p>Something went wrong while loading this project. Please try again.</p>
+      </div>
+      <div class="status-actions">
+        <button
+          *ngIf="state.status === 'error' || (state.status === 'loading' && state.retrying)"
+          type="button"
+          class="btn primary"
+          [attr.aria-disabled]="state.status === 'loading' ? 'true' : null"
+          (click)="retry()">
+          Retry
+        </button>
+        <a class="btn secondary" routerLink="/portfolio" [queryParams]="portfolioQueryParams">
+          Back to Projects
+        </a>
+      </div>
+    </div>
   </section>
 </ng-container>
+
+<div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ announcement }}</div>
