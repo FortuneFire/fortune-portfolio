@@ -49,6 +49,7 @@ import { ContactComponent } from './components/contact/contact.component';
 import { DashboardComponent } from './components/dashboard/dashboard.component';
 import { ProjectFormComponent } from './components/projects-form/project-form.component';
 import { ManageProjectsComponent } from './components/manage-projects/manage-projects';
+import { ProjectSlugMigrationComponent } from './components/project-slug-migration/project-slug-migration.component';
 
 import { adminGuard } from './auth/admin-guard';
 
@@ -82,6 +83,7 @@ export const appRoutes: Routes = [
       { path: '', component: DashboardComponent },
       { path: 'add', component: ProjectFormComponent },
       { path: 'manage', component: ManageProjectsComponent },
+      { path: 'project-slug-migration', component: ProjectSlugMigrationComponent },
       { path: '**', redirectTo: '' }
     ]
   },

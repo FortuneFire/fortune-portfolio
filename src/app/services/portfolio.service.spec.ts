@@ -3,13 +3,35 @@ import { Injectable } from '@angular/core';
 import { Firestore } from '@angular/fire/firestore';
 import { Storage } from '@angular/fire/storage';
 
-import { PortfolioService } from './portfolio.service';
+import {
+  PortfolioService,
+  ProjectSlugMigrationBatch,
+  ProjectSlugMigrationSnapshotEntry
+} from './portfolio.service';
+
+class MockMigrationBatch implements ProjectSlugMigrationBatch {
+  updates: Array<{ documentRef: unknown; data: Record<string, unknown> }> = [];
+  commitError: Error | null = null;
+
+  update(documentRef: unknown, data: Record<string, unknown>): void {
+    this.updates.push({ documentRef, data });
+  }
+
+  async commit(): Promise<void> {
+    if (this.commitError) {
+      throw this.commitError;
+    }
+  }
+}
 
 @Injectable()
 class TestPortfolioService extends PortfolioService {
   projectIds: string[] = [];
   queriedSlugs: string[] = [];
   queryError: Error | null = null;
+  migrationSnapshot: ProjectSlugMigrationSnapshotEntry[] = [];
+  migrationSnapshotReadCount = 0;
+  migrationBatches: MockMigrationBatch[] = [];
 
   protected override async findProjectIdsBySlug(slug: string): Promise<string[]> {
     this.queriedSlugs.push(slug);
@@ -19,6 +41,25 @@ class TestPortfolioService extends PortfolioService {
     }
 
     return this.projectIds;
+  }
+
+  protected override async readProjectSlugMigrationSnapshot(): Promise<ProjectSlugMigrationSnapshotEntry[]> {
+    this.migrationSnapshotReadCount += 1;
+    return this.migrationSnapshot
+      .map(project => ({ ...project }))
+      .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  }
+
+  protected override createProjectSlugMigrationBatch(): ProjectSlugMigrationBatch {
+    const batch = new MockMigrationBatch();
+    this.migrationBatches.push(batch);
+    return batch;
+  }
+
+  protected override getProjectSlugMigrationDocumentReference(
+    documentId: string
+  ): unknown {
+    return { id: documentId };
   }
 }
 
@@ -93,5 +134,343 @@ describe('PortfolioService', () => {
 
     await expectAsync(service.isSlugAvailable('project-slug'))
       .toBeRejectedWith(firestoreError);
+  });
+
+  it('preview reads all projects and passes them to the migration planner', async () => {
+    service.migrationSnapshot = [
+      { id: 'b-project', title: 'Beta', slug: null },
+      { id: 'a-project', title: 'Alpha', slug: 'alpha' }
+    ];
+    const plannerSpy = spyOn(
+      service as any,
+      'planProjectSlugMigrationForSnapshot'
+    ).and.callThrough();
+
+    const preview = await service.generateProjectSlugMigrationPreview();
+
+    expect(service.migrationSnapshotReadCount).toBe(1);
+    expect(plannerSpy).toHaveBeenCalledOnceWith([
+      { id: 'a-project', title: 'Alpha', slug: 'alpha' },
+      { id: 'b-project', title: 'Beta', slug: null }
+    ]);
+    expect(preview.snapshot).toEqual([
+      { id: 'a-project', title: 'Alpha', slug: 'alpha' },
+      { id: 'b-project', title: 'Beta', slug: null }
+    ]);
+  });
+
+  it('preview does not create or commit write batches', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+
+    await service.generateProjectSlugMigrationPreview();
+
+    expect(service.migrationBatches).toEqual([]);
+  });
+
+  it('confirmation re-reads the collection', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+
+    await service.confirmProjectSlugMigration(preview);
+
+    expect(service.migrationSnapshotReadCount).toBe(2);
+  });
+
+  it('cancels a stale preview when a title changed', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Renamed Alpha', slug: null }
+    ];
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(result.status).toBe('stale-preview');
+    expect(result.cancelled).toBeTrue();
+    expect(service.migrationBatches).toEqual([]);
+  });
+
+  it('cancels a stale preview when a slug changed', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: 'existing-slug' }
+    ];
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(result.status).toBe('stale-preview');
+    expect(result.cancelled).toBeTrue();
+    expect(service.migrationBatches).toEqual([]);
+  });
+
+  it('cancels a stale preview when a project is added', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null },
+      { id: 'b-project', title: 'Beta', slug: null }
+    ];
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(result.status).toBe('stale-preview');
+    expect(result.cancelled).toBeTrue();
+    expect(service.migrationBatches).toEqual([]);
+  });
+
+  it('cancels a stale preview when a project is deleted', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null },
+      { id: 'b-project', title: 'Beta', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(result.status).toBe('stale-preview');
+    expect(result.cancelled).toBeTrue();
+    expect(service.migrationBatches).toEqual([]);
+  });
+
+  it('cancels when a proposed slug is modified after preview generation', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+    preview.plan.updates[0].to = 'attacker-controlled-slug';
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(result.status).toBe('invalid-preview');
+    expect(result.cancelled).toBeTrue();
+    expect(service.migrationBatches).toEqual([]);
+  });
+
+  it('cancels when an arbitrary document ID is injected into the update list', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+    preview.plan.updates.push({
+      id: 'arbitrary-project',
+      from: null,
+      to: 'arbitrary',
+      reason: 'missing'
+    });
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(result.status).toBe('invalid-preview');
+    expect(result.cancelled).toBeTrue();
+    expect(service.migrationBatches).toEqual([]);
+  });
+
+  it('cancels when skipped or retained records are modified', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: 'alpha' },
+      { id: 'b-project', title: '🚀', slug: null }
+    ];
+
+    const skippedPreview = await service.generateProjectSlugMigrationPreview();
+    skippedPreview.plan.skipped[0].title = 'Modified title';
+
+    const skippedResult =
+      await service.confirmProjectSlugMigration(skippedPreview);
+
+    expect(skippedResult.status).toBe('invalid-preview');
+    expect(service.migrationBatches).toEqual([]);
+
+    const retainedPreview =
+      await service.generateProjectSlugMigrationPreview();
+    retainedPreview.plan.retained[0].slug = 'modified-retained-slug';
+
+    const retainedResult =
+      await service.confirmProjectSlugMigration(retainedPreview);
+
+    expect(retainedResult.status).toBe('invalid-preview');
+    expect(service.migrationBatches).toEqual([]);
+  });
+
+  it('an unchanged legitimate preview migrates successfully', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(result.status).toBe('success');
+    expect(result.cancelled).toBeFalse();
+    expect(result.successfulDocumentIds).toEqual(['a-project']);
+  });
+
+  it('uses the recalculated plan for writes', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+    const plannerSpy = spyOn(
+      service as any,
+      'planProjectSlugMigrationForSnapshot'
+    ).and.callThrough();
+
+    await service.confirmProjectSlugMigration(preview);
+
+    expect(plannerSpy).toHaveBeenCalledTimes(1);
+    expect(service.migrationBatches[0].updates).toEqual([
+      {
+        documentRef: { id: 'a-project' },
+        data: { slug: 'alpha' }
+      }
+    ]);
+  });
+
+  it('updates only the slug field', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+
+    await service.confirmProjectSlugMigration(preview);
+
+    expect(service.migrationBatches.length).toBe(1);
+    expect(service.migrationBatches[0].updates).toEqual([
+      {
+        documentRef: { id: 'a-project' },
+        data: { slug: 'alpha' }
+      }
+    ]);
+  });
+
+  it('does not write retained or unusable skipped records', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: 'alpha' },
+      { id: 'b-project', title: '🚀', slug: null },
+      { id: 'c-project', title: 'Charlie', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+
+    await service.confirmProjectSlugMigration(preview);
+
+    expect(service.migrationBatches.length).toBe(1);
+    expect(service.migrationBatches[0].updates.length).toBe(1);
+    expect(service.migrationBatches[0].updates[0].documentRef).toEqual({
+      id: 'c-project'
+    });
+  });
+
+  it('splits more than 500 updates into batches of at most 500', async () => {
+    service.migrationSnapshot = Array.from({ length: 501 }, (_, index) => ({
+      id: `project-${String(index).padStart(3, '0')}`,
+      title: `Project ${index}`,
+      slug: null
+    }));
+    const preview = await service.generateProjectSlugMigrationPreview();
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(preview.plan.updates.length).toBe(501);
+    expect(service.migrationBatches.length).toBe(2);
+    expect(service.migrationBatches[0].updates.length).toBe(500);
+    expect(service.migrationBatches[1].updates.length).toBe(1);
+    expect(result.status).toBe('success');
+  });
+
+  it('reports a failed batch and continues independent batches', async () => {
+    service.migrationSnapshot = Array.from({ length: 501 }, (_, index) => ({
+      id: `project-${String(index).padStart(3, '0')}`,
+      title: `Project ${index}`,
+      slug: null
+    }));
+    const preview = await service.generateProjectSlugMigrationPreview();
+    const originalCreate = service[
+      'createProjectSlugMigrationBatch'
+    ].bind(service);
+    spyOn(service as any, 'createProjectSlugMigrationBatch')
+      .and.callFake(() => {
+        const batch = originalCreate();
+        if (service.migrationBatches.length === 1) {
+          (service.migrationBatches[0] as MockMigrationBatch).commitError =
+            new Error('batch one failed');
+        }
+        return batch;
+      });
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(result.status).toBe('partial-failure');
+    expect(result.successfulDocumentIds.length).toBe(1);
+    expect(result.failedBatches.length).toBe(1);
+    expect(result.failedBatches[0].batchId).toBe(1);
+    expect(result.failedBatches[0].documentIds.length).toBe(500);
+    expect(result.failedBatches[0].error).toBe('batch one failed');
+  });
+
+  it('returns success for a fully successful migration', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null },
+      { id: 'b-project', title: 'Beta', slug: 'bad_slug' }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(result.status).toBe('success');
+    expect(result.cancelled).toBeFalse();
+    expect(result.plannedUpdateCount).toBe(2);
+    expect(result.successfulDocumentIds).toEqual([
+      'a-project',
+      'b-project'
+    ]);
+    expect(result.failedBatches).toEqual([]);
+  });
+
+  it('performs no writes when no updates are required', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: 'alpha' },
+      { id: 'b-project', title: '🚀', slug: null }
+    ];
+    const preview = await service.generateProjectSlugMigrationPreview();
+
+    const result = await service.confirmProjectSlugMigration(preview);
+
+    expect(preview.plan.updates).toEqual([]);
+    expect(result.status).toBe('completed-with-skipped');
+    expect(result.successfulDocumentIds).toEqual([]);
+    expect(service.migrationBatches).toEqual([]);
+  });
+
+  it('rerunning after success creates no additional updates', async () => {
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: null }
+    ];
+    const firstPreview = await service.generateProjectSlugMigrationPreview();
+    const firstResult = await service.confirmProjectSlugMigration(firstPreview);
+
+    expect(firstResult.status).toBe('success');
+
+    service.migrationSnapshot = [
+      { id: 'a-project', title: 'Alpha', slug: 'alpha' }
+    ];
+    const secondPreview = await service.generateProjectSlugMigrationPreview();
+    const secondResult = await service.confirmProjectSlugMigration(secondPreview);
+
+    expect(secondPreview.plan.updates).toEqual([]);
+    expect(secondResult.status).toBe('success');
+    expect(service.migrationBatches.length).toBe(1);
   });
 });

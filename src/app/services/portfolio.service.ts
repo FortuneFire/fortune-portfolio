@@ -27,6 +27,57 @@ import {
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { normalizeProjectSlug } from './project-slug';
+import {
+  planProjectSlugMigration,
+  ProjectSlugMigrationPlan,
+  ProjectSlugMigrationProject
+} from './project-slug-migration';
+
+export interface ProjectSlugMigrationSnapshotEntry {
+  id: string;
+  title: string | null;
+  slug: string | null;
+}
+
+export interface ProjectSlugMigrationPreview {
+  plan: ProjectSlugMigrationPlan;
+  snapshot: ProjectSlugMigrationSnapshotEntry[];
+}
+
+export interface ProjectSlugMigrationSkipDetail {
+  id: string;
+  reason: 'unusable-title';
+}
+
+export interface ProjectSlugMigrationFailedBatch {
+  batchId: number;
+  documentIds: string[];
+  error: string;
+}
+
+export type ProjectSlugMigrationStatus =
+  | 'success'
+  | 'completed-with-skipped'
+  | 'stale-preview'
+  | 'invalid-preview'
+  | 'partial-failure'
+  | 'complete-failure';
+
+export interface ProjectSlugMigrationResult {
+  status: ProjectSlugMigrationStatus;
+  cancelled: boolean;
+  plannedUpdateCount: number;
+  plannedDocumentIds: string[];
+  successfulDocumentIds: string[];
+  skippedDocumentIds: ProjectSlugMigrationSkipDetail[];
+  failedBatches: ProjectSlugMigrationFailedBatch[];
+  errorMessage?: string;
+}
+
+export interface ProjectSlugMigrationBatch {
+  update(documentRef: unknown, data: Record<string, unknown>): void;
+  commit(): Promise<void>;
+}
 
 // ----- PROJECT MODEL -----
 
@@ -105,6 +156,289 @@ export class PortfolioService {
     const snapshot = await getDocs(slugQuery);
 
     return snapshot.docs.map(project => project.id);
+  }
+
+  // ----- SLUG MIGRATION PREVIEW AND EXECUTION -----
+
+  async generateProjectSlugMigrationPreview(): Promise<ProjectSlugMigrationPreview> {
+    const snapshot = await this.readProjectSlugMigrationSnapshot();
+    const plannerProjects: ProjectSlugMigrationProject[] = snapshot.map(project => ({
+      id: project.id,
+      title: project.title,
+      slug: project.slug
+    }));
+
+    return {
+      plan: this.planProjectSlugMigrationForSnapshot(plannerProjects),
+      snapshot
+    };
+  }
+
+  async previewProjectSlugMigration(): Promise<ProjectSlugMigrationPreview> {
+    return this.generateProjectSlugMigrationPreview();
+  }
+
+  async confirmProjectSlugMigration(
+    preview: ProjectSlugMigrationPreview
+  ): Promise<ProjectSlugMigrationResult> {
+    const currentSnapshot = await this.readProjectSlugMigrationSnapshot();
+
+    if (!this.projectSlugMigrationSnapshotMatches(preview.snapshot, currentSnapshot)) {
+      return {
+        status: 'stale-preview',
+        cancelled: true,
+        plannedUpdateCount: 0,
+        plannedDocumentIds: [],
+        successfulDocumentIds: [],
+        skippedDocumentIds: [],
+        failedBatches: [],
+        errorMessage: 'The project collection changed after the preview was generated. Generate a new preview before migrating.'
+      };
+    }
+
+    const recalculatedPlan = this.planProjectSlugMigrationForSnapshot(
+      currentSnapshot.map(project => ({
+        id: project.id,
+        title: project.title,
+        slug: project.slug
+      }))
+    );
+
+    if (!this.projectSlugMigrationPlansMatch(preview.plan, recalculatedPlan)) {
+      return {
+        status: 'invalid-preview',
+        cancelled: true,
+        plannedUpdateCount: recalculatedPlan.updates.length,
+        plannedDocumentIds: recalculatedPlan.updates.map(update => update.id),
+        successfulDocumentIds: [],
+        skippedDocumentIds: recalculatedPlan.skipped.map(skip => ({
+          id: skip.id,
+          reason: skip.reason
+        })),
+        failedBatches: [],
+        errorMessage: 'The preview plan was modified after generation. Generate a new preview before migrating.'
+      };
+    }
+
+    if (recalculatedPlan.updates.length === 0) {
+      return {
+        status: recalculatedPlan.skipped.length > 0
+          ? 'completed-with-skipped'
+          : 'success',
+        cancelled: false,
+        plannedUpdateCount: 0,
+        plannedDocumentIds: [],
+        successfulDocumentIds: [],
+        skippedDocumentIds: recalculatedPlan.skipped.map(skip => ({
+          id: skip.id,
+          reason: skip.reason
+        })),
+        failedBatches: []
+      };
+    }
+
+    const successfulDocumentIds: string[] = [];
+    const failedBatches: ProjectSlugMigrationFailedBatch[] = [];
+    const batchSize = 500;
+
+    for (
+      let startIndex = 0;
+      startIndex < recalculatedPlan.updates.length;
+      startIndex += batchSize
+    ) {
+      const batchUpdates = recalculatedPlan.updates.slice(startIndex, startIndex + batchSize);
+      const batchId = Math.floor(startIndex / batchSize) + 1;
+      const documentIds = batchUpdates.map(update => update.id);
+
+      try {
+        const batch = this.createProjectSlugMigrationBatch();
+
+        for (const update of batchUpdates) {
+          batch.update(
+            this.getProjectSlugMigrationDocumentReference(update.id),
+            { slug: update.to }
+          );
+        }
+
+        await batch.commit();
+        successfulDocumentIds.push(...documentIds);
+      } catch (error) {
+        failedBatches.push({
+          batchId,
+          documentIds,
+          error: this.getProjectSlugMigrationErrorMessage(error)
+        });
+      }
+    }
+
+    const skippedDocumentIds = recalculatedPlan.skipped.map(skip => ({
+      id: skip.id,
+      reason: skip.reason
+    }));
+
+    if (failedBatches.length === 0) {
+      return {
+        status: skippedDocumentIds.length > 0
+          ? 'completed-with-skipped'
+          : 'success',
+        cancelled: false,
+        plannedUpdateCount: recalculatedPlan.updates.length,
+        plannedDocumentIds: recalculatedPlan.updates.map(update => update.id),
+        successfulDocumentIds,
+        skippedDocumentIds,
+        failedBatches: []
+      };
+    }
+
+    if (successfulDocumentIds.length === 0) {
+      return {
+        status: 'complete-failure',
+        cancelled: false,
+        plannedUpdateCount: recalculatedPlan.updates.length,
+        plannedDocumentIds: recalculatedPlan.updates.map(update => update.id),
+        successfulDocumentIds,
+        skippedDocumentIds,
+        failedBatches
+      };
+    }
+
+    return {
+      status: 'partial-failure',
+      cancelled: false,
+      plannedUpdateCount: recalculatedPlan.updates.length,
+      plannedDocumentIds: recalculatedPlan.updates.map(update => update.id),
+      successfulDocumentIds,
+      skippedDocumentIds,
+      failedBatches
+    };
+  }
+
+  async confirmSlugMigration(
+    preview: ProjectSlugMigrationPreview
+  ): Promise<ProjectSlugMigrationResult> {
+    return this.confirmProjectSlugMigration(preview);
+  }
+
+  async applyProjectSlugMigration(
+    preview: ProjectSlugMigrationPreview
+  ): Promise<ProjectSlugMigrationResult> {
+    return this.confirmProjectSlugMigration(preview);
+  }
+
+  protected planProjectSlugMigrationForSnapshot(
+    projects: readonly ProjectSlugMigrationProject[]
+  ): ProjectSlugMigrationPlan {
+    return planProjectSlugMigration(projects);
+  }
+
+  protected async readProjectSlugMigrationSnapshot(): Promise<ProjectSlugMigrationSnapshotEntry[]> {
+    const projectsCollection = collection(this.firestore, 'projects');
+    const snapshot = await getDocs(projectsCollection);
+
+    return snapshot.docs
+      .map(projectSnapshot => {
+        const data = projectSnapshot.data() as Partial<Project>;
+        return {
+          id: projectSnapshot.id,
+          title: typeof data.title === 'string' ? data.title : null,
+          slug: typeof data.slug === 'string' ? data.slug : null
+        };
+      })
+      .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  }
+
+  protected createProjectSlugMigrationBatch(): ProjectSlugMigrationBatch {
+    return writeBatch(this.firestore) as unknown as ProjectSlugMigrationBatch;
+  }
+
+  protected getProjectSlugMigrationDocumentReference(
+    documentId: string
+  ): unknown {
+    return doc(this.firestore, 'projects', documentId);
+  }
+
+  private projectSlugMigrationSnapshotMatches(
+    previewSnapshot: readonly ProjectSlugMigrationSnapshotEntry[],
+    currentSnapshot: readonly ProjectSlugMigrationSnapshotEntry[]
+  ): boolean {
+    if (previewSnapshot.length !== currentSnapshot.length) {
+      return false;
+    }
+
+    for (let index = 0; index < previewSnapshot.length; index += 1) {
+      const previewProject = previewSnapshot[index];
+      const currentProject = currentSnapshot[index];
+
+      if (
+        previewProject.id !== currentProject.id
+        || previewProject.title !== currentProject.title
+        || previewProject.slug !== currentProject.slug
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private projectSlugMigrationPlansMatch(
+    suppliedPlan: ProjectSlugMigrationPlan,
+    recalculatedPlan: ProjectSlugMigrationPlan
+  ): boolean {
+    if (
+      suppliedPlan.updates.length !== recalculatedPlan.updates.length
+      || suppliedPlan.skipped.length !== recalculatedPlan.skipped.length
+      || suppliedPlan.retained.length !== recalculatedPlan.retained.length
+    ) {
+      return false;
+    }
+
+    for (let index = 0; index < suppliedPlan.updates.length; index += 1) {
+      const supplied = suppliedPlan.updates[index];
+      const recalculated = recalculatedPlan.updates[index];
+
+      if (
+        supplied.id !== recalculated.id
+        || supplied.from !== recalculated.from
+        || supplied.to !== recalculated.to
+        || supplied.reason !== recalculated.reason
+      ) {
+        return false;
+      }
+    }
+
+    for (let index = 0; index < suppliedPlan.skipped.length; index += 1) {
+      const supplied = suppliedPlan.skipped[index];
+      const recalculated = recalculatedPlan.skipped[index];
+
+      if (
+        supplied.id !== recalculated.id
+        || supplied.reason !== recalculated.reason
+        || supplied.title !== recalculated.title
+      ) {
+        return false;
+      }
+    }
+
+    for (let index = 0; index < suppliedPlan.retained.length; index += 1) {
+      const supplied = suppliedPlan.retained[index];
+      const recalculated = recalculatedPlan.retained[index];
+
+      if (
+        supplied.id !== recalculated.id
+        || supplied.slug !== recalculated.slug
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private getProjectSlugMigrationErrorMessage(error: unknown): string {
+    return error instanceof Error
+      ? error.message
+      : String(error);
   }
 
   // ----- ADD PROJECT -----
