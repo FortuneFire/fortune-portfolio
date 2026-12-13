@@ -13,7 +13,8 @@ import {
   writeBatch,
   query,
   where,
-  Timestamp
+  Timestamp,
+  DocumentData
 } from '@angular/fire/firestore';
 
 import {
@@ -135,6 +136,29 @@ export class PortfolioService {
         })
       )
     );
+  }
+
+  async getProjectBySlug(slug: string): Promise<Project | null> {
+    const normalizedSlug = normalizeProjectSlug(slug);
+    if (!normalizedSlug) return null;
+
+    const documents = await this.findProjectsBySlug(normalizedSlug);
+    if (documents.length === 0) return null;
+    if (documents.length > 1) {
+      throw new Error(`Data integrity error: multiple projects have the slug "${normalizedSlug}".`);
+    }
+
+    const project = documents[0];
+    return { ...project.data() as Project, id: project.id };
+  }
+
+  protected async findProjectsBySlug(
+    slug: string
+  ): Promise<Array<{ id: string; data(): DocumentData }>> {
+    const projectsCollection = collection(this.firestore, 'projects');
+    const slugQuery = query(projectsCollection, where('slug', '==', slug));
+    const snapshot = await getDocs(slugQuery);
+    return snapshot.docs;
   }
 
   async isSlugAvailable(slug: string, excludeProjectId?: string): Promise<boolean> {

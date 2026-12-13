@@ -29,6 +29,9 @@ class TestPortfolioService extends PortfolioService {
   projectIds: string[] = [];
   queriedSlugs: string[] = [];
   queryError: Error | null = null;
+  slugDocuments: Array<{ id: string; data(): Record<string, unknown> }> = [];
+  lookupSlugs: string[] = [];
+  lookupError: Error | null = null;
   migrationSnapshot: ProjectSlugMigrationSnapshotEntry[] = [];
   migrationSnapshotReadCount = 0;
   migrationBatches: MockMigrationBatch[] = [];
@@ -41,6 +44,14 @@ class TestPortfolioService extends PortfolioService {
     }
 
     return this.projectIds;
+  }
+
+  protected override async findProjectsBySlug(
+    slug: string
+  ): Promise<Array<{ id: string; data(): Record<string, unknown> }>> {
+    this.lookupSlugs.push(slug);
+    if (this.lookupError) throw this.lookupError;
+    return this.slugDocuments;
   }
 
   protected override async readProjectSlugMigrationSnapshot(): Promise<ProjectSlugMigrationSnapshotEntry[]> {
@@ -92,6 +103,56 @@ describe('PortfolioService', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('returns a matching project with its Firestore document ID', async () => {
+    const data = {
+      id: 'stored-id',
+      title: 'My Project',
+      highlight: 'Highlight',
+      description: 'Description',
+      categories: ['Web'],
+      skills: ['Angular'],
+      slug: 'my-project',
+      published: false
+    };
+    service.slugDocuments = [{ id: 'document-id', data: () => data }];
+
+    await expectAsync(service.getProjectBySlug('my-project'))
+      .toBeResolvedTo({ ...data, id: 'document-id' });
+  });
+
+  it('returns null when no project matches the slug', async () => {
+    await expectAsync(service.getProjectBySlug('unknown-project')).toBeResolvedTo(null);
+    expect(service.lookupSlugs).toEqual(['unknown-project']);
+  });
+
+  it('returns null without querying for an empty or unusable slug', async () => {
+    await expectAsync(service.getProjectBySlug('')).toBeResolvedTo(null);
+    await expectAsync(service.getProjectBySlug('  ')).toBeResolvedTo(null);
+    await expectAsync(service.getProjectBySlug('🚀')).toBeResolvedTo(null);
+    expect(service.lookupSlugs).toEqual([]);
+  });
+
+  it('normalizes the slug before querying', async () => {
+    await service.getProjectBySlug('  My_Project!!  ');
+    expect(service.lookupSlugs).toEqual(['my-project']);
+  });
+
+  it('rejects duplicate slug matches as a data-integrity error', async () => {
+    service.slugDocuments = [
+      { id: 'first', data: () => ({}) },
+      { id: 'second', data: () => ({}) }
+    ];
+
+    await expectAsync(service.getProjectBySlug('Shared_Slug'))
+      .toBeRejectedWithError('Data integrity error: multiple projects have the slug "shared-slug".');
+  });
+
+  it('propagates project lookup read errors', async () => {
+    const error = new Error('Firestore unavailable');
+    service.lookupError = error;
+    await expectAsync(service.getProjectBySlug('my-project')).toBeRejectedWith(error);
   });
 
   it('reports an existing normalized slug as unavailable', async () => {
