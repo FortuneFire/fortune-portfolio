@@ -92,6 +92,7 @@ export interface Project {
   skills: string[];
   keyIMG?: string;
   gallery?: string[];
+  galleryAlt?: string[]; // Descriptions correspond to gallery entries by index.
   order?: number;
 
   // New fields: Slug and publication

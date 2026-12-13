@@ -91,6 +91,58 @@ describe('ProjectDetailComponent', () => {
     expect(element.querySelector('.lightbox')).toBeNull();
   });
 
+  it('provides image-specific descriptions and keyboard-accessible gallery controls', () => {
+    fixture.componentRef.setInput('project', {
+      ...project, galleryAlt: ['Dashboard with revenue chart', 'Settings panel']
+    });
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const thumbnails = element.querySelectorAll<HTMLButtonElement>('button.gallery-item');
+    expect(thumbnails.length).toBe(2);
+    expect(thumbnails[0].getAttribute('aria-label')).toBe('View Dashboard with revenue chart');
+    expect(thumbnails[1].querySelector('img')?.getAttribute('alt')).toBe('Settings panel');
+    thumbnails[0].focus();
+    expect(document.activeElement).toBe(thumbnails[0]);
+    thumbnails[0].click();
+    fixture.detectChanges();
+
+    const close = element.querySelector<HTMLButtonElement>('.close-btn');
+    expect(element.querySelector('[role="dialog"]')?.getAttribute('aria-modal')).toBe('true');
+    expect(close?.getAttribute('aria-label')).toBe('Close gallery');
+    expect(element.querySelector('.nav-btn.left')?.getAttribute('aria-label')).toBe('Previous image');
+    expect(element.querySelector('.nav-btn.right')?.getAttribute('aria-label')).toBe('Next image');
+    expect(element.querySelector('.lightbox img')?.getAttribute('alt')).toBe('Dashboard with revenue chart');
+    expect(document.activeElement).toBe(close);
+    element.querySelector<HTMLButtonElement>('.nav-btn.right')?.click();
+    fixture.detectChanges();
+    expect(element.querySelector('.lightbox img')?.getAttribute('alt')).toBe('Settings panel');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(element.querySelector('.lightbox')).toBeNull();
+    expect(document.activeElement).toBe(thumbnails[0]);
+  });
+
+  it('distinguishes gallery images when descriptions are unavailable', () => {
+    const images = fixture.nativeElement.querySelectorAll('.gallery-item img') as NodeListOf<HTMLImageElement>;
+    expect(images[0].alt).toBe('Example Project gallery image 1 of 2');
+    expect(images[1].alt).toBe('Example Project gallery image 2 of 2');
+  });
+
+  it('keeps one page heading and nests markdown and HTML description headings', () => {
+    fixture.componentRef.setInput('project', {
+      ...project,
+      description: '# Markdown title\n\n### Deep section\n\n### Another section\n\n<h1 id="html-title">HTML title</h1><h3>HTML section</h3>'
+    });
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelectorAll('h1').length).toBe(1);
+    expect(element.querySelector('.content-block > h2')?.textContent).toContain('About the Project');
+    const headings = element.querySelectorAll('.project-description h3, .project-description h4');
+    expect(Array.from(headings).map(heading => heading.tagName)).toEqual(['H3', 'H4', 'H4', 'H3', 'H4']);
+    expect(element.querySelector('.project-description h3#html-title')?.textContent).toBe('HTML title');
+  });
+
   it('closes the lightbox when the project input changes', () => {
     component.openLightbox(0);
     fixture.detectChanges();
@@ -103,6 +155,8 @@ describe('ProjectDetailComponent', () => {
     const back = spyOn(component.back, 'emit');
     const element: HTMLElement = fixture.nativeElement;
     element.querySelector<HTMLButtonElement>('.back-link')?.click();
+    component.showBackButton = true;
+    fixture.detectChanges();
     element.querySelector<HTMLButtonElement>('.floating-back-btn')?.click();
     expect(back).toHaveBeenCalledTimes(2);
   });
@@ -117,6 +171,7 @@ describe('ProjectDetailComponent', () => {
 
     expect(newFixture.nativeElement.querySelector('.floating-back-btn').classList.contains('show'))
       .toBeFalse();
+    expect(newFixture.nativeElement.querySelector('.floating-back-btn').disabled).toBeTrue();
     newFixture.destroy();
   });
 
@@ -127,16 +182,19 @@ describe('ProjectDetailComponent', () => {
     newFixture.detectChanges();
     const button: HTMLButtonElement = newFixture.nativeElement.querySelector('.floating-back-btn');
     expect(button.classList.contains('show')).toBeTrue();
+    expect(button.disabled).toBeFalse();
 
     scrollPosition.and.returnValue(250);
     window.dispatchEvent(new Event('scroll'));
     newFixture.detectChanges();
     expect(button.classList.contains('show')).toBeFalse();
+    expect(button.disabled).toBeTrue();
 
     scrollPosition.and.returnValue(251);
     window.dispatchEvent(new Event('scroll'));
     newFixture.detectChanges();
     expect(button.classList.contains('show')).toBeTrue();
+    expect(button.disabled).toBeFalse();
     newFixture.destroy();
   });
 });

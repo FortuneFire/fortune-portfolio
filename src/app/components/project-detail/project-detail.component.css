@@ -301,7 +301,7 @@
   background: var(--gradient-primary);
 }
 
-.highlight-card h4 {
+.highlight-card h2 {
   margin-bottom: 1rem;
 
   font-size: 1.2rem;
@@ -332,7 +332,7 @@
   margin-bottom: 4rem;
 }
 
-.content-block h3 {
+.content-block h2 {
   font-size: 2rem;
 
   margin-bottom: 1.5rem;
@@ -422,7 +422,7 @@
   margin-bottom: 2rem;
 }
 
-.section-header h3 {
+.section-header h2 {
   font-size: 2rem;
 }
 
@@ -435,6 +435,8 @@
 
 .gallery-item {
   overflow: hidden;
+  width: 100%;
+  padding: 0;
 
   border-radius: var(--radius-lg);
 
@@ -501,7 +503,7 @@
   pointer-events: none;
 }
 
-.value-section h3 {
+.value-section h2 {
   position: relative;
   z-index: 2;
 
@@ -736,6 +738,19 @@
 /* OPTIONAL: active feel */
 .floating-back-btn:active {
   transform: translateY(-1px);
+}
+
+.back-link:focus-visible,
+.floating-back-btn:focus-visible,
+.gallery-item:focus-visible {
+  outline: 3px solid var(--primary-dark);
+  outline-offset: 3px;
+}
+
+.close-btn:focus-visible,
+.nav-btn:focus-visible {
+  outline: 3px solid var(--white);
+  outline-offset: 3px;
 }
 
 

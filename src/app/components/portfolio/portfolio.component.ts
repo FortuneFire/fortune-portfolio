@@ -1,7 +1,6 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PortfolioService, Project } from '../../services/portfolio.service';
-import { HostListener } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
@@ -14,7 +13,6 @@ import { Subscription } from 'rxjs';
 })
 export class PortfolioComponent implements OnInit, OnDestroy {
   selectedFilter = 'All';
-  filterMenuOpen = false;
 
   projects: Project[] = [];
   filteredProjects: Project[] = [];
@@ -53,13 +51,8 @@ export class PortfolioComponent implements OnInit, OnDestroy {
     }));
   }
 
-  toggleFilterMenu(): void {
-    this.filterMenuOpen = !this.filterMenuOpen;
-  }
-
   onCategoryClick(category: string): void {
     this.selectedFilter = category;
-    this.filterMenuOpen = false;
     this.applyFilter();
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -67,11 +60,6 @@ export class PortfolioComponent implements OnInit, OnDestroy {
       queryParamsHandling: 'merge',
       replaceUrl: true
     });
-  }
-
-  @HostListener('document:click')
-  closeFilterMenu(): void {
-    this.filterMenuOpen = false;
   }
 
   private applyFilter(): void {

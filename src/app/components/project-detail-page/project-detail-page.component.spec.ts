@@ -322,6 +322,7 @@ describe('ProjectDetailPageComponent', () => {
 
   it('returns to the selected category from either detail back control', async () => {
     lookup.and.resolveTo(first);
+    spyOnProperty(window, 'pageYOffset', 'get').and.returnValue(251);
     const harness = await RouterTestingHarness.create();
     for (const selector of ['.back-link', '.floating-back-btn']) {
       await harness.navigateByUrl('/projects/first?category=Web');

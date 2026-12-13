@@ -93,4 +93,44 @@ describe('PortfolioComponent navigation', () => {
     expect(TestBed.inject(Router).url).toBe('/portfolio');
     expect(harness.routeNativeElement?.querySelectorAll('.project-card').length).toBe(3);
   });
+
+  it('uses pressed buttons for desktop filtering and updates the route', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/portfolio', PortfolioComponent);
+    const buttons = harness.routeNativeElement?.querySelectorAll<HTMLButtonElement>('#filters button');
+    const design = Array.from(buttons ?? []).find(button => button.textContent?.trim() === 'Design');
+
+    expect(design?.type).toBe('button');
+    expect(design?.getAttribute('aria-pressed')).toBe('false');
+    design?.focus();
+    expect(document.activeElement === design).toBeTrue();
+    design?.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    expect(design?.getAttribute('aria-pressed')).toBe('true');
+    expect(harness.routeNativeElement?.querySelectorAll('.project-card').length).toBe(2);
+    expect(TestBed.inject(Router).url).toBe('/portfolio?category=Design');
+  });
+
+  it('uses a native select that follows category navigation and filters projects', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/portfolio?category=Design', PortfolioComponent);
+    const select = harness.routeNativeElement?.querySelector<HTMLSelectElement>('select[aria-label]');
+    expect(select?.value).toBe('Design');
+
+    if (!select) fail('Category select is missing');
+    else {
+      select.value = 'Web & Apps';
+      select.dispatchEvent(new Event('change'));
+    }
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/portfolio?category=Web%20%26%20Apps');
+    expect(harness.routeNativeElement?.querySelectorAll('.project-card').length).toBe(1);
+
+    await harness.navigateByUrl('/portfolio?category=Design');
+    harness.detectChanges();
+    expect(select?.value).toBe('Design');
+  });
 });

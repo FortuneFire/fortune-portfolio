@@ -20,7 +20,7 @@
   margin-top: 5rem;
 }
 
-.portfolio-header h2 {
+.portfolio-header h1 {
   font-size: clamp(3rem, 8vw, 4rem);
   text-align: center;
   text-transform: uppercase;
@@ -74,9 +74,10 @@
 
   box-shadow: var(--shadow-soft);
   cursor: pointer;
+  appearance: none;
 }
 
-.filter-dropdown-trigger::after {
+.filter-dropdown::after {
   content: "";
   position: absolute;
   top: 1.45rem;
@@ -87,52 +88,6 @@
   border-bottom: 2px solid var(--text);
   transform: translateY(-70%) rotate(45deg);
   pointer-events: none;
-  transition: transform 0.2s ease;
-}
-
-.filter-dropdown.open .filter-dropdown-trigger::after {
-  transform: translateY(-10%) rotate(225deg);
-}
-
-.filter-dropdown-menu {
-  position: absolute;
-  top: calc(100% + 0.45rem);
-  left: 0;
-  right: 0;
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-
-  margin: 0;
-  padding: 0.4rem;
-  list-style: none;
-
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(16px);
-  border: 1px solid var(--border);
-  border-radius: 1.25rem;
-  box-shadow: var(--shadow-medium);
-  overflow: hidden;
-}
-
-.filter-dropdown-menu li {
-  padding: 0.85rem 1rem;
-  border-radius: 0.9rem;
-
-  color: var(--text);
-  font-weight: 600;
-  font-size: 0.95rem;
-  line-height: 1.35;
-
-  cursor: pointer;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.filter-dropdown-menu li:hover,
-.filter-dropdown-menu li.active {
-  background: var(--gradient-primary);
-  color: var(--white);
 }
 
 .filter {
@@ -213,15 +168,6 @@
 
 .project-card[aria-disabled="true"] {
   cursor: default;
-}
-
-.project-card:focus-visible .project-overlay,
-.project-card:focus-visible .project-overlay h3,
-.project-card:focus-visible .project-overlay p,
-.project-card:focus-visible .view-project {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
 }
 
 .project-card:hover {
@@ -474,6 +420,22 @@
   transform: translateX(5px);
 }
 
+.filter:focus-visible,
+.filter-dropdown-trigger:focus-visible,
+.project-card:focus-visible {
+  outline: 3px solid var(--primary-dark);
+  outline-offset: 3px;
+}
+
+.project-card:focus-visible .project-overlay,
+.project-card:focus-visible .project-overlay h3,
+.project-card:focus-visible .project-overlay p,
+.project-card:focus-visible .view-project {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
 @media (max-width: 1000px) {
   .projects-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -502,7 +464,7 @@
     aspect-ratio: 1 / 1;
   }
 
-  .portfolio-header h2 {
+  .portfolio-header h1 {
     font-size: 3rem;
   }
 }

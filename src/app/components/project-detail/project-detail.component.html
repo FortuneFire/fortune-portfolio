@@ -70,17 +70,17 @@
     <div class="highlights-section">
 
       <div class="highlight-card">
-        <h4>Responsive Design</h4>
+        <h2>Responsive Design</h2>
         <p>Optimized for all modern devices and screen sizes.</p>
       </div>
 
       <div class="highlight-card">
-        <h4>Modern UI</h4>
+        <h2>Modern UI</h2>
         <p>Clean user experience with scalable interface patterns.</p>
       </div>
 
       <div class="highlight-card">
-        <h4>Performance Focused</h4>
+        <h2>Performance Focused</h2>
         <p>Fast-loading architecture with optimized assets.</p>
       </div>
 
@@ -93,7 +93,7 @@
       <div class="project-text">
 
         <div class="content-block">
-          <h3>About the Project</h3>
+          <h2>About the Project</h2>
 
           <div
             [innerHTML]="renderMarkdown(project.description)"
@@ -102,7 +102,7 @@
         </div>
 
         <div class="content-block">
-          <h3>Tech Stack</h3>
+          <h2>Tech Stack</h2>
 
           <div class="tech-stack">
             <span *ngFor="let skill of project.skills">
@@ -132,21 +132,24 @@
       *ngIf="project.gallery && project.gallery.length > 0">
 
       <div class="section-header">
-        <h3>Project Gallery</h3>
+        <h2>Project Gallery</h2>
       </div>
 
       <div class="gallery-grid">
 
-        <div
+        <button
+          #galleryButton
+          type="button"
           class="gallery-item"
           *ngFor="let img of project.gallery; let i = index"
-          (click)="openLightbox(i)">
+          [attr.aria-label]="'View ' + galleryDescription(i)"
+          (click)="openLightbox(i, galleryButton)">
 
           <img
             [src]="img || 'https://picsum.photos/400/300'"
-            [alt]="project.title">
+            [alt]="galleryDescription(i)">
 
-        </div>
+        </button>
 
       </div>
 
@@ -155,7 +158,7 @@
     <!-- VALUE -->
     <div class="value-section">
 
-      <h3>Development Focus</h3>
+      <h2>Development Focus</h2>
 
       <div class="value-grid">
 
@@ -194,37 +197,44 @@
     </div>
 
     <button
-  class="floating-back-btn"
-  [class.show]="showBackButton"
-  (click)="back.emit()"
->
-  ← Back to Projects
-</button>
+      type="button"
+      class="floating-back-btn"
+      [class.show]="showBackButton"
+      [disabled]="!showBackButton"
+      (click)="back.emit()">
+      ← Back to Projects
+    </button>
 
   </section>
 
 
 
   <!-- LIGHTBOX -->
-  <div class="lightbox" *ngIf="lightboxOpen">
+  <div
+    class="lightbox"
+    *ngIf="lightboxOpen"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="project.title + ' gallery'"
+    cdkTrapFocus>
 
     <div class="lightbox-overlay" (click)="closeLightbox()"></div>
 
     <div class="lightbox-content">
 
-      <button class="close-btn" (click)="closeLightbox()">
+      <button #lightboxClose type="button" class="close-btn" aria-label="Close gallery" (click)="closeLightbox()">
         ✕
       </button>
 
-      <button class="nav-btn left" (click)="prevImage()">
+      <button type="button" class="nav-btn left" aria-label="Previous image" (click)="prevImage()">
         ❮
       </button>
 
       <img
         [src]="selectedLightboxImage"
-        [alt]="project.title">
+        [alt]="galleryDescription(currentLightboxIndex)">
 
-      <button class="nav-btn right" (click)="nextImage()">
+      <button type="button" class="nav-btn right" aria-label="Next image" (click)="nextImage()">
         ❯
       </button>
 
