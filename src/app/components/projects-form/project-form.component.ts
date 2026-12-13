@@ -2,7 +2,12 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators, FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { PortfolioService, Project } from '../../services/portfolio.service';
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import {
+  Storage,
+  ref,
+  uploadBytes,
+  getDownloadURL
+} from '@angular/fire/storage';
 import { RichTextEditorComponent } from '../rich-text-editor/rich-text-editor.component';
 
 // Predefined Categories
@@ -42,7 +47,7 @@ const SKILLS_CATALOGUE = [
 export class ProjectFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private portfolioService = inject(PortfolioService);
-  private storage = getStorage();
+  private storage = inject(Storage);
 
   // State Management
   projectForm!: FormGroup;
