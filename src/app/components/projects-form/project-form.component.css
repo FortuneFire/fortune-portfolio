@@ -39,6 +39,12 @@
   font-size: 0.95rem;
 }
 
+.slug-validation-error {
+  margin: 6px 0 0;
+  color: #b42318;
+  font-size: 0.875rem;
+}
+
 input[type="text"], textarea, input[type="file"] {
   border: 1.5px solid #e1e1e1;
   border-radius: 8px;

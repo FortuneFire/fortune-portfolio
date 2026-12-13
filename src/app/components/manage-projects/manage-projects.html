@@ -160,6 +160,13 @@
             placeholder="project-slug"
             (input)="onSlugInput()"
           />
+          <p
+            *ngIf="slugValidationError"
+            class="slug-validation-error"
+            role="alert"
+          >
+            {{ slugValidationError }}
+          </p>
         </div>
 
         <div class="form-group">

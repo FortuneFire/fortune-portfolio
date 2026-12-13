@@ -16,7 +16,11 @@ import {
 } from '@angular/cdk/drag-drop';
 
 import { PortfolioService, Project } from '../../services/portfolio.service';
-import { normalizeProjectSlug } from '../../services/project-slug';
+import {
+  normalizeProjectSlug,
+  PROJECT_SLUG_CHECK_FAILED_MESSAGE,
+  PROJECT_SLUG_IN_USE_MESSAGE
+} from '../../services/project-slug';
 import { RichTextEditorComponent } from '../rich-text-editor/rich-text-editor.component';
 
 /**
@@ -96,6 +100,7 @@ export class ManageProjectsComponent implements OnInit {
   selectedProject: Project | null = null;
   projectForm!: FormGroup;
   slugManuallyEdited = false;
+  slugValidationError: string | null = null;
 
   isUploading = false;
   isReordering = false;
@@ -206,6 +211,7 @@ export class ManageProjectsComponent implements OnInit {
       )
     });
     this.slugManuallyEdited = !!project.slug;
+    this.slugValidationError = null;
 
     this.keyImageFile = null;
     this.keyImagePreview = project.keyIMG || null;
@@ -232,6 +238,7 @@ export class ManageProjectsComponent implements OnInit {
   suggestSlugFromTitle(): void {
     if (this.slugManuallyEdited) return;
 
+    this.slugValidationError = null;
     const title = this.projectForm.get('title')?.value ?? '';
     this.projectForm.get('slug')?.setValue(normalizeProjectSlug(title), {
       emitEvent: false
@@ -240,6 +247,7 @@ export class ManageProjectsComponent implements OnInit {
 
   onSlugInput(): void {
     this.slugManuallyEdited = true;
+    this.slugValidationError = null;
   }
 
   // -----------------------------
@@ -563,6 +571,7 @@ export class ManageProjectsComponent implements OnInit {
     this.selectedProject = null;
     this.projectForm = this.fb.group({});
     this.slugManuallyEdited = false;
+    this.slugValidationError = null;
 
     this.keyImageFile = null;
     this.keyImagePreview = null;
@@ -581,6 +590,8 @@ export class ManageProjectsComponent implements OnInit {
   async saveProject(): Promise<void> {
     if (!this.selectedProject || !this.selectedProject.id) return;
 
+    this.slugValidationError = null;
+
     if (this.projectForm.invalid) {
       alert('Please complete the required fields.');
       return;
@@ -590,6 +601,31 @@ export class ManageProjectsComponent implements OnInit {
     const projectId = this.selectedProject.id;
 
     try {
+      const formValue = this.projectForm.getRawValue();
+      const slug = normalizeProjectSlug(formValue.slug ?? '');
+
+      if (!slug) {
+        this.slugValidationError = 'Enter a slug containing letters or numbers.';
+        return;
+      }
+
+      let slugAvailable: boolean;
+      try {
+        slugAvailable = await this.portfolioService.isSlugAvailable(
+          slug,
+          projectId
+        );
+      } catch (error) {
+        console.error('Error checking project slug availability:', error);
+        this.slugValidationError = PROJECT_SLUG_CHECK_FAILED_MESSAGE;
+        return;
+      }
+
+      if (!slugAvailable) {
+        this.slugValidationError = PROJECT_SLUG_IN_USE_MESSAGE;
+        return;
+      }
+
       let keyImgUrl = this.selectedProject.keyIMG || '';
 
       if (this.keyImageFile) {
@@ -617,12 +653,10 @@ export class ManageProjectsComponent implements OnInit {
         galleryUrls = [...galleryUrls, ...uploadedUrls];
       }
 
-      const formValue = this.projectForm.getRawValue();
-
       const updates: Project = {
         ...this.selectedProject,
         title: formValue.title,
-        slug: normalizeProjectSlug(formValue.slug ?? ''),
+        slug,
         highlight: formValue.highlight,
         description: formValue.description,
         categories: formValue.categories,

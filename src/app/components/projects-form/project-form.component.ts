@@ -2,7 +2,11 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators, FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { PortfolioService, Project } from '../../services/portfolio.service';
-import { normalizeProjectSlug } from '../../services/project-slug';
+import {
+  normalizeProjectSlug,
+  PROJECT_SLUG_CHECK_FAILED_MESSAGE,
+  PROJECT_SLUG_IN_USE_MESSAGE
+} from '../../services/project-slug';
 import {
   Storage,
   ref,
@@ -56,6 +60,7 @@ export class ProjectFormComponent implements OnInit {
   existingData: Project | null = null;
   isUploading = false;
   slugManuallyEdited = false;
+  slugValidationError: string | null = null;
 
   // Master Data
   projects: Project[] = []; // Used to pull in old categories/skills
@@ -136,6 +141,7 @@ export class ProjectFormComponent implements OnInit {
   suggestSlugFromTitle(): void {
     if (this.slugManuallyEdited) return;
 
+    this.slugValidationError = null;
     const title = this.projectForm.get('title')?.value ?? '';
     this.projectForm.get('slug')?.setValue(normalizeProjectSlug(title), {
       emitEvent: false
@@ -144,6 +150,7 @@ export class ProjectFormComponent implements OnInit {
 
   onSlugInput(): void {
     this.slugManuallyEdited = true;
+    this.slugValidationError = null;
   }
 
   // --- Getters ---
@@ -351,6 +358,8 @@ export class ProjectFormComponent implements OnInit {
 
   // --- Submission ---
   async onSubmit() {
+    this.slugValidationError = null;
+
     if (this.projectForm.invalid || (!this.keyImageFile && !this.editingId)) {
       alert('Please fill all required fields.');
       return;
@@ -359,6 +368,30 @@ export class ProjectFormComponent implements OnInit {
     this.isUploading = true;
 
     try {
+      const slug = normalizeProjectSlug(this.projectForm.value.slug ?? '');
+
+      if (!slug) {
+        this.slugValidationError = 'Enter a slug containing letters or numbers.';
+        return;
+      }
+
+      let slugAvailable: boolean;
+      try {
+        slugAvailable = await this.portfolioService.isSlugAvailable(
+          slug,
+          this.editingId ?? undefined
+        );
+      } catch (error) {
+        console.error('Error checking project slug availability:', error);
+        this.slugValidationError = PROJECT_SLUG_CHECK_FAILED_MESSAGE;
+        return;
+      }
+
+      if (!slugAvailable) {
+        this.slugValidationError = PROJECT_SLUG_IN_USE_MESSAGE;
+        return;
+      }
+
       // 1. Handle Main Image
       let keyImgUrl = this.existingData?.keyIMG || '';
       if (this.keyImageFile) {
@@ -377,7 +410,6 @@ export class ProjectFormComponent implements OnInit {
       // 3. Get the arrays directly from the form (no more boolean mapping!)
       const selectedCats = this.projectForm.value.categories;
       const selectedSkills = this.projectForm.value.skills;
-      const slug = normalizeProjectSlug(this.projectForm.value.slug ?? '');
 
       // 4. Construct Data Object
       const projectData: Project = {
@@ -415,6 +447,7 @@ export class ProjectFormComponent implements OnInit {
     this.editingId = null;
     this.existingData = null;
     this.slugManuallyEdited = false;
+    this.slugValidationError = null;
     this.keyImageFile = null;
     this.keyImagePreview = null;
     this.galleryFiles = [];

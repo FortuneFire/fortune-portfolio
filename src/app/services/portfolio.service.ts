@@ -4,12 +4,15 @@ import {
   Firestore,
   collection,
   collectionData,
+  getDocs,
   doc,
   getDoc,
   updateDoc,
   deleteDoc,
   addDoc,
   writeBatch,
+  query,
+  where,
   Timestamp
 } from '@angular/fire/firestore';
 
@@ -23,6 +26,7 @@ import {
 
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
+import { normalizeProjectSlug } from './project-slug';
 
 // ----- PROJECT MODEL -----
 
@@ -80,6 +84,27 @@ export class PortfolioService {
         })
       )
     );
+  }
+
+  async isSlugAvailable(slug: string, excludeProjectId?: string): Promise<boolean> {
+    const normalizedSlug = normalizeProjectSlug(slug);
+
+    if (!normalizedSlug) return false;
+
+    const projectIds = await this.findProjectIdsBySlug(normalizedSlug);
+
+    return projectIds.every(projectId => projectId === excludeProjectId);
+  }
+
+  protected async findProjectIdsBySlug(slug: string): Promise<string[]> {
+    const projectsCollection = collection(this.firestore, 'projects');
+    const slugQuery = query(
+      projectsCollection,
+      where('slug', '==', slug)
+    );
+    const snapshot = await getDocs(slugQuery);
+
+    return snapshot.docs.map(project => project.id);
   }
 
   // ----- ADD PROJECT -----
