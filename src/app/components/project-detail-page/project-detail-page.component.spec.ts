@@ -11,8 +11,8 @@ class PortfolioStubComponent {}
 
 describe('ProjectDetailPageComponent', () => {
   const first: Project = {
-    id: '1', slug: 'first', title: 'First project', highlight: '', description: '',
-    categories: [], skills: []
+    id: '1', slug: 'first', title: 'First project', highlight: 'First public project summary.',
+    description: '', keyIMG: 'https://images.example.test/first.png', categories: [], skills: []
   };
   const second: Project = { ...first, id: '2', slug: 'second', title: 'Second project' };
   let lookup: jasmine.Spy;
@@ -60,6 +60,15 @@ describe('ProjectDetailPageComponent', () => {
     expect(harness.routeNativeElement?.querySelector('[role="status"]')).toBe(status);
     expect(status?.textContent).toContain('Project loaded: First project.');
     expect(harness.routeNativeElement?.querySelector('main') === document.activeElement).toBeFalse();
+    expect(document.title).toBe('First project | Fortune Portfolio');
+    expect(document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href)
+      .toBe('https://fortune-portfolio-b56b3.web.app/projects/first');
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('index, follow');
+    expect(document.head.querySelector('meta[property="og:image"]')?.getAttribute('content'))
+      .toBe('https://images.example.test/first.png');
+    const projectSchema = JSON.parse(document.head.querySelector('#page-json-ld')?.textContent || '{}');
+    expect(projectSchema['@type']).toBe('CreativeWork');
+    expect(projectSchema.description).toBe('First public project summary.');
   });
 
   it('clears stale content on parameter changes and ignores out-of-order results', async () => {
@@ -88,6 +97,7 @@ describe('ProjectDetailPageComponent', () => {
     expect(harness.routeNativeElement?.querySelector('[role="status"]')).toBe(status);
     expect(status?.textContent).toContain('Loading project.');
     expect(harness.routeNativeElement?.querySelector('app-project-detail')).toBeNull();
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, nofollow');
     expect(lookup.calls.allArgs()).toEqual([['first'], ['old'], ['second']]);
     resolveOld(first);
     await harness.fixture.whenStable();

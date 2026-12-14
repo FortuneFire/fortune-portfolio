@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { SeoService } from '../../services/seo.service';
 
 @Component({
   selector: 'app-dashboard-layout',
@@ -20,8 +21,18 @@ import { MatIconModule } from '@angular/material/icon';
 export class DashboardLayoutComponent implements OnDestroy {
 
   private readonly document = inject(DOCUMENT);
+  private readonly seo = inject(SeoService);
 
   isSidebarOpen = false;
+
+  constructor() {
+    this.seo.setPage({
+      title: 'Portfolio Administration | Fortune Portfolio',
+      description: 'Portfolio administration.',
+      path: this.document.location?.pathname || '/dashboard',
+      robots: 'noindex, nofollow'
+    });
+  }
 
   openSidebar(): void {
     this.isSidebarOpen = true;

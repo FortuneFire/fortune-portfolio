@@ -19,5 +19,8 @@ describe('ContactComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+    expect(document.title).toBe('Contact Fortune Mlilo | Software Developer');
+    expect(document.head.querySelector('meta[property="og:url"]')?.getAttribute('content'))
+      .toBe('https://fortune-portfolio-b56b3.web.app/contact');
   });
 });

@@ -1,11 +1,19 @@
-<div class="dashboard-overview">
+<div class="dashboard-overview" *ngIf="dashboard$ | async as dashboard">
   <div class="welcome-section">
     <div>
       <p class="eyebrow">Workspace overview</p>
       <h1 class="welcome-text">Welcome back, {{ user.name }} 👋</h1>
-      <p class="welcome-description">Manage your portfolio performance and grow your digital presence.</p>
+      <p class="welcome-description">Review and manage your portfolio projects.</p>
     </div>
-    <div class="welcome-status"><span class="status-dot"></span>All systems healthy</div>
+    <div class="welcome-status" [class.status-loading]="dashboard.kind === 'loading'"
+      [class.status-error]="dashboard.kind === 'error'" role="status">
+      <span class="status-dot" aria-hidden="true"></span>
+      <ng-container [ngSwitch]="dashboard.kind">
+        <span *ngSwitchCase="'loading'">Loading project data</span>
+        <span *ngSwitchCase="'ready'">Project data loaded</span>
+        <span *ngSwitchCase="'error'">Project data unavailable</span>
+      </ng-container>
+    </div>
   </div>
 
   <div class="stats-section">
@@ -14,38 +22,74 @@
         <p class="eyebrow">Performance snapshot</p>
         <h2 class="section-title">Your portfolio at a glance</h2>
       </div>
-      <span class="updated-label">(Updated just now)</span>
     </div>
 
-    <div class="stats-grid">
+    <div class="stats-grid" *ngIf="dashboard.kind === 'ready'">
       <div class="stat-card">
-        <div class="stat-icon"><mat-icon>folder_copy</mat-icon></div>
+        <div class="stat-icon"><mat-icon aria-hidden="true">folder_copy</mat-icon></div>
         <div class="stat-info">
           <p>Total Projects</p>
-          <h3>12</h3>
-          <span class="trend positive"><mat-icon>trending_up</mat-icon> +16.8% <small>vs last month</small></span>
+          <h3>{{ dashboard.total }}</h3>
         </div>
       </div>
 
       <div class="stat-card">
-        <div class="stat-icon"><mat-icon>visibility</mat-icon></div>
+        <div class="stat-icon"><mat-icon aria-hidden="true">visibility</mat-icon></div>
         <div class="stat-info">
-          <p>Portfolio Views</p>
-          <h3>1.2K</h3>
-          <span class="trend positive"><mat-icon>trending_up</mat-icon> +24.5% <small>vs last month</small></span>
+          <p>Published Projects</p>
+          <h3>{{ dashboard.published }}</h3>
         </div>
       </div>
 
       <div class="stat-card">
-        <div class="stat-icon"><mat-icon>trending_up</mat-icon></div>
+        <div class="stat-icon"><mat-icon aria-hidden="true">edit_note</mat-icon></div>
         <div class="stat-info">
-          <p>Success Rate</p>
-          <h3>92%</h3>
-          <span class="trend positive"><mat-icon>arrow_upward</mat-icon> +4.2% <small>vs last month</small></span>
+          <p>Draft Projects</p>
+          <h3>{{ dashboard.drafts }}</h3>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon"><mat-icon aria-hidden="true">schedule</mat-icon></div>
+        <div class="stat-info">
+          <p>Last Updated</p>
+          <h3 class="metric-date">{{ dashboard.lastUpdated ? (dashboard.lastUpdated | date:'medium') : 'Unavailable' }}</h3>
         </div>
       </div>
     </div>
+    <p *ngIf="dashboard.kind === 'loading'" class="data-message">Loading portfolio overview...</p>
+    <p *ngIf="dashboard.kind === 'error'" class="data-message data-error" role="alert">
+      Could not load projects. Refresh the page to try again.
+    </p>
   </div>
+
+  <section class="recent-section" *ngIf="dashboard.kind === 'ready'" aria-labelledby="recent-projects">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Portfolio content</p>
+        <h2 class="section-title" id="recent-projects">Recent Projects</h2>
+      </div>
+      <a routerLink="/dashboard/manage" class="manage-link">Manage projects</a>
+    </div>
+    <ul class="recent-list" *ngIf="dashboard.recentProjects.length; else noProjects">
+      <li *ngFor="let recent of dashboard.recentProjects">
+        <a class="recent-project" routerLink="/dashboard/manage">
+          <span class="visually-hidden">Manage project: </span>
+          <span class="recent-title">{{ recent.project.title }}</span>
+          <span class="publication-status" [class.is-published]="recent.project.published === true">
+            {{ recent.project.published === true ? 'Published' : 'Draft' }}
+          </span>
+          <span class="recent-date">
+            {{ recent.dateLabel }}<ng-container *ngIf="recent.date">: {{ recent.date | date:'medium' }}</ng-container>
+          </span>
+          <mat-icon class="action-arrow" aria-hidden="true">arrow_forward</mat-icon>
+        </a>
+      </li>
+    </ul>
+    <ng-template #noProjects>
+      <p class="data-message">No projects yet. Add a project to get started.</p>
+    </ng-template>
+  </section>
 
   <div class="dashboard-cards">
     <a class="dashboard-card" routerLink="/dashboard/manage">

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { PortfolioService, Project } from '../../services/portfolio.service';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
+import { SeoService, SITE_URL } from '../../services/seo.service';
 
 @Component({
   selector: 'app-portfolio',
@@ -22,10 +23,24 @@ export class PortfolioComponent implements OnInit, OnDestroy {
   constructor(
     private portfolioService: PortfolioService,
     private route: ActivatedRoute,
-    private router: Router
+    private router: Router,
+    private seo: SeoService
   ) {}
 
   ngOnInit(): void {
+    this.seo.setPage({
+      title: 'Projects | Fortune Mlilo Portfolio',
+      description: 'Browse selected web applications, business systems and software projects by Fortune Mlilo.',
+      path: '/portfolio',
+      structuredData: {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: 'Projects by Fortune Mlilo',
+        url: `${SITE_URL}/portfolio`,
+        about: { '@type': 'Person', name: 'Fortune Mlilo' }
+      }
+    });
+
     // Live subscription to your 'projects' collection
     this.subscriptions.add(this.route.queryParamMap.subscribe(params => {
       this.selectedFilter = params.get('category') || 'All';

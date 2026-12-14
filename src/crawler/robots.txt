@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /sign-in
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /dashboard
+Disallow: /sign-in
+
+# GPTBot is intentionally unspecified. This is not an explicit training opt-out.
+Sitemap: https://fortune-portfolio-b56b3.web.app/sitemap.xml

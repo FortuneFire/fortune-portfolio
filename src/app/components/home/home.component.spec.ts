@@ -19,5 +19,8 @@ describe('HomeComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+    expect(document.title).toBe('Fortune Mlilo | Software Developer Portfolio');
+    expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content'))
+      .toContain('Fortune Mlilo builds web applications');
   });
 });

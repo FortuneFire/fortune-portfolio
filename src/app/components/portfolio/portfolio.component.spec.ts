@@ -37,6 +37,9 @@ describe('PortfolioComponent navigation', () => {
     const component = await harness.navigateByUrl('/portfolio?category=Web%20%26%20Apps', PortfolioComponent);
     const card = harness.routeNativeElement?.querySelector<HTMLAnchorElement>('.project-card');
 
+    expect(document.title).toBe('Projects | Fortune Mlilo Portfolio');
+    expect(document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href)
+      .toBe('https://fortune-portfolio-b56b3.web.app/portfolio');
     expect(component.selectedFilter).toBe('Web & Apps');
     expect(harness.routeNativeElement?.querySelectorAll('.project-card').length).toBe(1);
     expect(card?.getAttribute('href')).toBe('/projects/first?category=Web%20%26%20Apps');

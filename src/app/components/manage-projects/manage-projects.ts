@@ -1,5 +1,5 @@
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnDestroy, OnInit, Pipe, PipeTransform, inject } from '@angular/core';
+import { CommonModule, DOCUMENT } from '@angular/common';
 import {
   FormsModule,
   ReactiveFormsModule,
@@ -23,6 +23,20 @@ import {
   PROJECT_SLUG_IN_USE_MESSAGE
 } from '../../services/project-slug';
 import { RichTextEditorComponent } from '../rich-text-editor/rich-text-editor.component';
+import { toRichHtml } from '../rich-text-editor/rich-text.pipe';
+
+@Pipe({ name: 'projectSummary', standalone: true })
+class ProjectSummaryPipe implements PipeTransform {
+  private readonly document = inject(DOCUMENT);
+
+  transform(highlight: string, description: string): string {
+    if (highlight?.trim()) return highlight.trim();
+    if (!description) return '';
+    const template = this.document.createElement('template');
+    template.innerHTML = toRichHtml(description);
+    return (template.content.textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
+}
 
 /**
  * Master Categories
@@ -88,7 +102,8 @@ const SKILLS_CATALOGUE: { category: string; skills: string[] }[] = [
     FormsModule,
     ReactiveFormsModule,
     DragDropModule,
-    RichTextEditorComponent
+    RichTextEditorComponent,
+    ProjectSummaryPipe
   ],
   templateUrl: './manage-projects.html',
   styleUrls: ['./manage-projects.css']
@@ -112,6 +127,7 @@ export class ManageProjectsComponent implements OnInit, OnDestroy {
   isReordering = false;
   publicationMessage = '';
   publicationError = '';
+  reorderAnnouncement = '';
 
   // Main image
   keyImageFile: File | null = null;
@@ -217,9 +233,30 @@ export class ManageProjectsComponent implements OnInit, OnDestroy {
   // -----------------------------
 
   async dropProject(event: CdkDragDrop<Project[]>): Promise<void> {
-    if (this.isReordering || this.hasPendingPublication || event.previousIndex === event.currentIndex) {
-      return;
+    await this.moveProject(event.previousIndex, event.currentIndex);
+  }
+
+  async reorderWithKeyboard(event: KeyboardEvent, project: Project, direction: -1 | 1): Promise<void> {
+    event.preventDefault();
+    const from = this.projects.indexOf(project);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= this.projects.length || this.isReordering || this.hasPendingPublication) return;
+    const handle = event.currentTarget;
+    this.reorderAnnouncement = '';
+    if (await this.moveProject(from, to)) {
+      this.reorderAnnouncement = `${project.title} moved to position ${to + 1} of ${this.projects.length}.`;
     }
+    if (handle instanceof HTMLButtonElement) {
+      setTimeout(() => {
+        if (handle.isConnected && handle.ownerDocument.activeElement === handle.ownerDocument.body) {
+          handle.focus({ preventScroll: true });
+        }
+      });
+    }
+  }
+
+  private async moveProject(previousIndex: number, currentIndex: number): Promise<boolean> {
+    if (this.isReordering || this.hasPendingPublication || previousIndex === currentIndex) return false;
 
     // Preserve the original ordering in case saving fails
     const previousProjects = [...this.projects];
@@ -227,8 +264,8 @@ export class ManageProjectsComponent implements OnInit, OnDestroy {
     // Optimistically update the UI
     moveItemInArray(
       this.projects,
-      event.previousIndex,
-      event.currentIndex
+      previousIndex,
+      currentIndex
     );
 
     // Assign sequential order values
@@ -241,6 +278,7 @@ export class ManageProjectsComponent implements OnInit, OnDestroy {
 
     try {
       await this.portfolioService.saveProjectOrder(this.projects);
+      return true;
     } catch (err) {
       console.error('Error saving project order:', err);
 
@@ -248,6 +286,7 @@ export class ManageProjectsComponent implements OnInit, OnDestroy {
       this.projects = previousProjects;
 
       alert('Failed to save project order. Your previous ordering has been restored.');
+      return false;
     } finally {
       this.isReordering = false;
     }

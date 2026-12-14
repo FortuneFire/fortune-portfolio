@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, firstValueFrom } from 'rxjs';
+import { By } from '@angular/platform-browser';
 
 import { ManageProjectsComponent } from './manage-projects';
 import { PortfolioService, Project } from '../../services/portfolio.service';
 import { Timestamp } from '@angular/fire/firestore';
+import { CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
 import { PROJECT_SLUG_CHECK_FAILED_MESSAGE, PROJECT_SLUG_IN_USE_MESSAGE } from '../../services/project-slug';
 
 describe('ManageProjectsComponent', () => {
@@ -17,7 +19,9 @@ describe('ManageProjectsComponent', () => {
     updateProjectContent: jasmine.createSpy('updateProjectContent').and.returnValue(Promise.resolve()),
     uploadFile: jasmine.createSpy('uploadFile').and.returnValue(Promise.resolve('')),
     publishProject: jasmine.createSpy('publishProject'),
-    unpublishProject: jasmine.createSpy('unpublishProject')
+    unpublishProject: jasmine.createSpy('unpublishProject'),
+    saveProjectOrder: jasmine.createSpy('saveProjectOrder'),
+    deleteProject: jasmine.createSpy('deleteProject')
   };
 
   beforeEach(async () => {
@@ -26,6 +30,10 @@ describe('ManageProjectsComponent', () => {
     portfolioServiceMock.getAdminProjects.and.returnValue(projectStream.asObservable());
     portfolioServiceMock.publishProject.calls.reset();
     portfolioServiceMock.unpublishProject.calls.reset();
+    portfolioServiceMock.saveProjectOrder.calls.reset();
+    portfolioServiceMock.saveProjectOrder.and.resolveTo();
+    portfolioServiceMock.deleteProject.calls.reset();
+    portfolioServiceMock.deleteProject.and.resolveTo();
     await TestBed.configureTestingModule({
       imports: [ManageProjectsComponent],
       providers: [
@@ -204,6 +212,107 @@ describe('ManageProjectsComponent', () => {
   function publicationButton(card: HTMLElement): HTMLButtonElement {
     return card.querySelector<HTMLButtonElement>('.btn-publication')!;
   }
+
+  it('renders thumbnails, summaries and project metadata without losing long content', () => {
+    const longTitle = 'Long project title '.repeat(20);
+    const longSummary = 'Project summary '.repeat(40);
+    projectStream.next([
+      { ...project('image', longTitle, true), keyIMG: 'https://example.test/image.png',
+        highlight: longSummary, categories: ['Web Development'], skills: ['Angular', 'TypeScript'] },
+      { ...project('empty', 'No image', false), description: '<p>Rich <strong>description</strong></p>' }
+    ]);
+    fixture.detectChanges();
+    const image = cards()[0].querySelector<HTMLImageElement>('.project-thumbnail img');
+    expect(image?.getAttribute('src')).toBe('https://example.test/image.png');
+    expect(image?.getAttribute('alt')).toBe(longTitle);
+    expect(cards()[0].querySelector('h3')?.textContent).toBe(longTitle);
+    expect(cards()[0].querySelector('.project-highlight')?.textContent).toContain(longSummary);
+    expect(cards()[0].textContent).toContain('Web Development');
+    expect(cards()[0].textContent).toContain('Angular, TypeScript');
+    expect(cards()[1].querySelector('.image-placeholder')?.textContent).toContain('No image');
+    expect(cards()[1].querySelector('.project-highlight')?.textContent).toContain('Rich description');
+  });
+
+  it('persists drag-and-drop ordering and restores it if saving fails', async () => {
+    const initial = [project('a', 'First', true), project('b', 'Second', false), project('c', 'Third', true)];
+    projectStream.next(initial);
+    await component.dropProject({ previousIndex: 0, currentIndex: 2 } as CdkDragDrop<Project[]>);
+    expect(component.projects.map(item => item.id)).toEqual(['b', 'c', 'a']);
+    expect(portfolioServiceMock.saveProjectOrder).toHaveBeenCalledOnceWith(jasmine.arrayContaining([
+      jasmine.objectContaining({ id: 'b', order: 0 }),
+      jasmine.objectContaining({ id: 'c', order: 1 }),
+      jasmine.objectContaining({ id: 'a', order: 2 })
+    ]));
+
+    spyOn(window, 'alert');
+    spyOn(console, 'error');
+    portfolioServiceMock.saveProjectOrder.and.rejectWith(new Error('Save failed'));
+    await component.dropProject({ previousIndex: 2, currentIndex: 0 } as CdkDragDrop<Project[]>);
+    expect(component.projects.map(item => item.id)).toEqual(['b', 'c', 'a']);
+    expect(window.alert).toHaveBeenCalledWith('Failed to save project order. Your previous ordering has been restored.');
+  });
+
+  it('drags a card by its handle and saves the reordered list', async () => {
+    projectStream.next([project('a', 'First', true), project('b', 'Second', false)]);
+    fixture.detectChanges();
+    const handle = cards()[0].querySelector<HTMLButtonElement>('.project-drag-handle')!;
+    const target = cards()[1];
+    target.scrollIntoView({ block: 'end' });
+    const start = handle.getBoundingClientRect();
+    const x = start.left + start.width / 2;
+    const y = start.top + start.height / 2;
+    const dropped = firstValueFrom(fixture.debugElement.query(By.directive(CdkDropList)).injector.get(CdkDropList).dropped);
+    handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, buttons: 1, detail: 1, clientX: x, clientY: y }));
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: x, clientY: y + 10 }));
+    const end = target.getBoundingClientRect();
+    document.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true, buttons: 1, clientX: x, clientY: end.bottom - 5
+    }));
+    document.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true, button: 0, clientX: x, clientY: end.bottom - 5
+    }));
+    await dropped;
+    expect(portfolioServiceMock.saveProjectOrder).toHaveBeenCalled();
+    expect(component.projects.map(item => item.id)).toEqual(['b', 'a']);
+  });
+
+  it('reorders with arrow keys, persists the order and announces the result', async () => {
+    projectStream.next([project('a', 'First', true), project('b', 'Second', false)]);
+    fixture.detectChanges();
+    const handle = cards()[0].querySelector<HTMLButtonElement>('.project-drag-handle')!;
+    expect(handle.getAttribute('aria-label')).toContain('up and down arrow keys');
+    handle.focus();
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.projects.map(item => item.id)).toEqual(['b', 'a']);
+    expect(portfolioServiceMock.saveProjectOrder).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.textContent).toContain('First moved to position 2 of 2');
+    expect(document.activeElement).toBe(handle);
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await fixture.whenStable();
+    expect(portfolioServiceMock.saveProjectOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps edit and delete controls connected to their existing workflows', async () => {
+    const item = project('a', 'First', false);
+    projectStream.next([item]);
+    fixture.detectChanges();
+    cards()[0].querySelector<HTMLButtonElement>('.btn-edit')!.click();
+    fixture.detectChanges();
+    expect(component.selectedProject?.id).toBe('a');
+    expect(fixture.nativeElement.textContent).toContain('Edit Project');
+    component.cancelEdit();
+    fixture.detectChanges();
+
+    spyOn(window, 'confirm').and.returnValue(true);
+    spyOn(window, 'alert');
+    cards()[0].querySelector<HTMLButtonElement>('.btn-delete')!.click();
+    await fixture.whenStable();
+    expect(window.confirm).toHaveBeenCalled();
+    expect(portfolioServiceMock.deleteProject).toHaveBeenCalledOnceWith('a');
+    expect(window.alert).toHaveBeenCalledWith('Project deleted successfully.');
+  });
 
   it('loads the admin list and renders accessible publication statuses and actions', () => {
     projectStream.next([project('draft', 'Draft project', false), project('live', 'Live project', true)]);

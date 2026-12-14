@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Auth, signInWithEmailAndPassword } from '@angular/fire/auth';
 import { Router } from '@angular/router';
+import { SeoService } from '../../services/seo.service';
 
 @Component({
   selector: 'app-sign-in',
@@ -15,6 +16,16 @@ export class SignInComponent {
   private fb = inject(FormBuilder);
   private auth = inject(Auth);
   private router = inject(Router);
+  private readonly seo = inject(SeoService);
+
+  constructor() {
+    this.seo.setPage({
+      title: 'Administrator Sign In | Fortune Portfolio',
+      description: 'Administrator sign-in for Fortune Portfolio.',
+      path: '/sign-in',
+      robots: 'noindex, nofollow'
+    });
+  }
 
   // Define the form structure
   loginForm = this.fb.group({

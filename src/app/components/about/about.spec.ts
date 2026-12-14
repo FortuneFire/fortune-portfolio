@@ -19,5 +19,7 @@ describe('About', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+    expect(document.title).toBe('About Fortune Mlilo | Software Developer');
+    expect(document.head.querySelector('#page-json-ld')?.textContent).toContain('"@type":"ProfilePage"');
   });
 });

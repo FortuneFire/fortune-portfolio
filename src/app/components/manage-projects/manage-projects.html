@@ -10,6 +10,7 @@
 
   <p class="publication-message" role="status" aria-live="polite" aria-atomic="true">{{ publicationMessage }}</p>
   <p class="publication-error" role="alert" aria-atomic="true">{{ publicationError }}</p>
+  <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ reorderAnnouncement }}</p>
 
   <!-- PROJECT LIST -->
   <section class="projects-list" *ngIf="!selectedProject">
@@ -46,8 +47,10 @@
           class="project-drag-handle"
           cdkDragHandle
           [disabled]="isReordering || hasPendingPublication"
-          aria-label="Drag to reorder project"
-          title="Drag to reorder"
+          [attr.aria-label]="'Reorder ' + project.title + '. Use up and down arrow keys or drag.'"
+          title="Drag or use arrow keys to reorder"
+          (keydown.arrowup)="reorderWithKeyboard($event, project, -1)"
+          (keydown.arrowdown)="reorderWithKeyboard($event, project, 1)"
         >
           <span aria-hidden="true">⠿</span>
         </button>
@@ -68,13 +71,15 @@
         </div>
 
         <div class="project-info">
-          <h3>{{ project.title }}</h3>
-          <p class="publication-status" [class.is-published]="project.published === true">
-            Publication status: {{ project.published === true ? 'Published' : 'Draft' }}
-          </p>
+          <div class="project-heading">
+            <h3>{{ project.title }}</h3>
+            <p class="publication-status" [class.is-published]="project.published === true">
+              <span class="visually-hidden">Publication status: </span>{{ project.published === true ? 'Published' : 'Draft' }}
+            </p>
+          </div>
 
-          <p class="project-highlight" *ngIf="project.highlight">
-            {{ project.highlight }}
+          <p class="project-highlight" *ngIf="(project.highlight | projectSummary:project.description) as summary">
+            {{ summary }}
           </p>
 
           <div class="project-categories" *ngIf="project.categories?.length">
@@ -122,7 +127,7 @@
     </div>
 
     <p class="reorder-hint" *ngIf="projects.length > 1">
-      Drag the handle to change project order.
+      Drag the handle or use the up and down arrow keys to change project order.
     </p>
 
     <p class="reordering-message" *ngIf="isReordering">

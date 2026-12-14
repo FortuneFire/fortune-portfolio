@@ -1,10 +1,11 @@
-import { CommonModule } from '@angular/common';
-import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
+import { CommonModule, DOCUMENT } from '@angular/common';
+import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, inject, OnDestroy, ViewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, defer, distinctUntilChanged, exhaustMap, map, of, startWith, Subject, switchMap, tap } from 'rxjs';
 
 import { PortfolioService, Project } from '../../services/portfolio.service';
 import { ProjectDetailComponent } from '../project-detail/project-detail.component';
+import { OWNER_NAME, SeoService, SITE_URL } from '../../services/seo.service';
 
 type ProjectDetailState =
   | { status: 'loading'; retrying: boolean }
@@ -25,6 +26,7 @@ export class ProjectDetailPageComponent implements AfterViewChecked, OnDestroy {
   @ViewChild('notFoundHeading') private notFoundHeading?: ElementRef<HTMLElement>;
 
   private readonly retryRequests = new Subject<void>();
+  private readonly document = inject(DOCUMENT);
   private announcementTimer?: ReturnType<typeof setTimeout>;
   private pendingFocus: 'project' | 'not-found' | null = null;
   announcement = '';
@@ -53,7 +55,8 @@ export class ProjectDetailPageComponent implements AfterViewChecked, OnDestroy {
     private route: ActivatedRoute,
     private router: Router,
     private portfolioService: PortfolioService,
-    private changeDetector: ChangeDetectorRef
+    private changeDetector: ChangeDetectorRef,
+    private seo: SeoService
   ) {}
 
   ngAfterViewChecked(): void {
@@ -71,6 +74,40 @@ export class ProjectDetailPageComponent implements AfterViewChecked, OnDestroy {
   }
 
   private handleState(state: ProjectDetailState): void {
+    const projectSlug = state.status === 'loaded' ? state.project.slug : undefined;
+    if (state.status === 'loaded' && typeof projectSlug === 'string' && projectSlug) {
+      const project = state.project;
+      const path = `/projects/${encodeURIComponent(projectSlug)}`;
+      const sourceDescription = project.seoDescription || project.highlight || project.description;
+      const template = this.document.createElement('template');
+      template.innerHTML = sourceDescription;
+      const description = (template.content.textContent || project.title).replace(/\s+/g, ' ').trim().slice(0, 300);
+      const structuredData: Record<string, unknown> = {
+        '@context': 'https://schema.org',
+        '@type': 'CreativeWork',
+        name: project.title,
+        description,
+        url: `${SITE_URL}${path}`,
+        creator: { '@type': 'Person', name: OWNER_NAME, url: `${SITE_URL}/about` }
+      };
+      if (project.keyIMG) structuredData['image'] = project.keyIMG;
+      this.seo.setPage({
+        title: project.seoTitle || `${project.title} | Fortune Portfolio`,
+        description,
+        path,
+        image: project.keyIMG,
+        structuredData
+      });
+    } else {
+      const slug = this.route.snapshot.paramMap.get('slug') || '';
+      this.seo.setPage({
+        title: state.status === 'not-found' ? 'Project Not Found | Fortune Portfolio' : 'Project | Fortune Portfolio',
+        description: 'Public portfolio project details.',
+        path: `/projects/${encodeURIComponent(slug)}`,
+        robots: 'noindex, nofollow'
+      });
+    }
+
     const statusCard = this.statusCard?.nativeElement;
     const statusHasFocus = !!statusCard && statusCard.contains(statusCard.ownerDocument.activeElement);
     this.pendingFocus = statusHasFocus && state.status === 'loaded' && state.retried

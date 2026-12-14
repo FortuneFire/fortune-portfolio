@@ -85,7 +85,7 @@
 .project-list-items {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .reorder-hint {
@@ -112,14 +112,15 @@
 /* ===== PROJECT CARD ===== */
 .project-card {
   position: relative;
-  display: flex;
-  align-items: stretch;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: 44px 72px minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: 12px;
   min-width: 0;
   background: #fff;
-  padding: 16px;
-  border: 1px solid #d0d5dd;
-  border-radius: 14px;
+  padding: 14px;
+  border: 1px solid #e1e5eb;
+  border-radius: 12px;
   box-sizing: border-box;
   box-shadow:
     0 2px 4px rgba(15, 23, 42, 0.04),
@@ -127,34 +128,28 @@
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease,
-    transform 0.2s ease;
+    background 0.2s ease;
 }
 
 .project-card:hover {
-  border-color: #94a3b8;
+  border-color: #c8cbd3;
   box-shadow:
     0 3px 6px rgba(15, 23, 42, 0.05),
     0 8px 20px rgba(15, 23, 42, 0.08);
-  transform: translateY(-1px);
 }
 
 /* ===== DRAG HANDLE ===== */
 .project-drag-handle {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  align-self: stretch;
-  flex-shrink: 0;
+  display: grid;
+  place-items: center;
   width: 44px;
-  min-height: 100px;
-  padding: 10px 0;
+  height: 44px;
+  padding: 0;
   box-sizing: border-box;
-  border: 1px solid #dbe3ed;
-  border-radius: 10px;
-  background: #f1f5f9;
-  color: #64748b;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #f7f8fa;
+  color: #626c7a;
   font-size: 22px;
   line-height: 1;
   cursor: grab;
@@ -165,9 +160,9 @@
 }
 
 .project-drag-handle:hover:not(:disabled) {
-  background: #e3edff;
-  border-color: #93b4e8;
-  color: #2563eb;
+  background: #f8edf1;
+  border-color: #e7cbd4;
+  color: var(--primary);
 }
 
 .project-drag-handle:active:not(:disabled) {
@@ -181,8 +176,8 @@
 
 /* ===== PROJECT THUMBNAIL ===== */
 .project-thumbnail {
-  width: 76px;
-  height: 76px;
+  width: 72px;
+  height: 72px;
   flex-shrink: 0;
   align-self: flex-start;
 }
@@ -213,22 +208,33 @@
 
 /* ===== PROJECT INFO ===== */
 .project-info {
-  flex: 1;
   min-width: 0;
-  padding: 3px 0;
+  padding: 1px 0;
+}
+
+.project-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 5px;
 }
 
 .project-info h3 {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 16px;
   line-height: 1.4;
   color: #222;
-  font-weight: 600;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
 .project-highlight {
-  margin: 0 0 9px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0 0 7px;
   font-size: 13px;
   line-height: 1.5;
   color: #596579;
@@ -236,10 +242,11 @@
 }
 
 .publication-status {
-  display: inline-block;
-  margin: 0 0 9px;
-  padding: 4px 8px;
-  border-radius: 6px;
+  display: inline-flex;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
   background: #f1f5f9;
   color: #334155;
   font-size: 12px;
@@ -267,17 +274,18 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 8px;
+  margin-bottom: 5px;
 }
 
 .project-categories span {
-  background: #edf3ff;
-  color: #234a91;
-  padding: 5px 9px;
+  max-width: 100%;
+  background: #f4f5f7;
+  color: #475467;
+  padding: 3px 7px;
   border-radius: 6px;
   font-size: 11px;
   line-height: 1.4;
-  border: 1px solid #d8e5fc;
+  border: 1px solid #e5e7eb;
   overflow-wrap: anywhere;
 }
 
@@ -292,23 +300,51 @@
 /* ===== PROJECT ACTIONS ===== */
 .project-actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px;
-  flex-shrink: 0;
-  padding-top: 2px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.project-actions .btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 1px solid #d8dce2;
+  background: #fff;
+  color: #344054;
+  font-weight: 600;
+}
+
+.project-actions .btn-publication {
+  border-color: #dbc3cc;
+  color: var(--primary);
+}
+
+.project-actions .btn-delete {
+  border-color: #f0d7d4;
+  color: #a52b23;
+}
+
+.project-actions .btn:hover:not(:disabled) {
+  background: #f5f6f8;
+}
+
+.project-actions .btn-publication:hover:not(:disabled),
+.project-actions .btn-delete:hover:not(:disabled) {
+  background: #fff3f4;
 }
 
 /* ===== DRAG PREVIEW ===== */
 .cdk-drag-preview {
   box-sizing: border-box;
-  display: flex;
-  align-items: stretch;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: 44px 72px minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: 12px;
   padding: 14px;
   background: #fff;
-  border: 2px solid #2563eb;
-  border-radius: 14px;
+  border: 1px solid var(--primary);
+  border-radius: 12px;
   box-shadow:
     0 12px 30px rgba(15, 23, 42, 0.16),
     0 4px 10px rgba(37, 99, 235, 0.08);
@@ -316,11 +352,23 @@
 }
 
 .project-card-placeholder {
-  min-height: 120px;
-  border: 2px dashed #93b4e8;
-  border-radius: 14px;
-  background: #eff6ff;
+  min-height: 92px;
+  border: 2px dashed #d2a7b5;
+  border-radius: 12px;
+  background: #faf4f6;
   box-sizing: border-box;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .cdk-drag-animating {
@@ -872,6 +920,18 @@
   justify-content: flex-end;
 }
 
+@media (max-width: 1100px) {
+  .project-card,
+  .cdk-drag-preview {
+    grid-template-columns: 44px 72px minmax(0, 1fr);
+  }
+
+  .project-actions {
+    grid-column: 2 / -1;
+    justify-content: flex-end;
+  }
+}
+
 /* ===== TABLET ===== */
 @media (max-width: 900px) {
   .manage-projects {
@@ -930,32 +990,18 @@
     gap: 12px;
   }
 
-  /* Card becomes a grid so the actions get their own row */
-  .project-card {
-    display: grid;
-    grid-template-columns: 38px 64px minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    align-items: start;
-    gap: 12px;
-    padding: 14px;
-  }
-
-  .project-drag-handle {
-    grid-column: 1;
-    grid-row: 1 / 3;
-    width: 38px;
-    min-height: 100%;
-    height: 100%;
-    align-self: stretch;
-    padding: 10px 0;
-    border-radius: 8px;
+  .project-card,
+  .cdk-drag-preview {
+    grid-template-columns: 44px 60px minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
   }
 
   .project-thumbnail {
     grid-column: 2;
     grid-row: 1;
-    width: 64px;
-    height: 64px;
+    width: 60px;
+    height: 60px;
     align-self: start;
   }
 
@@ -980,22 +1026,25 @@
   }
 
   .project-actions {
-    grid-column: 2 / 4;
+    grid-column: 1 / -1;
     grid-row: 2;
     display: flex;
+    flex-wrap: wrap;
     width: 100%;
     min-width: 0;
     align-items: stretch;
     justify-content: flex-start;
     gap: 8px;
-    padding: 12px 0 0;
+    padding: 10px 0 0;
     border-top: 1px solid #e5eaf0;
     box-sizing: border-box;
   }
 
   .project-actions .btn {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 1 75px;
+    min-width: 75px;
+    height: 44px;
+    min-height: 44px;
     text-align: center;
   }
 
@@ -1081,18 +1130,12 @@
     padding: 5px 9px;
   }
 
-  .project-card {
-    grid-template-columns: 32px 52px minmax(0, 1fr);
+  .project-card,
+  .cdk-drag-preview {
+    grid-template-columns: 44px 52px minmax(0, 1fr);
     gap: 9px;
     padding: 10px;
     border-radius: 12px;
-  }
-
-  .project-drag-handle {
-    width: 32px;
-    min-height: 100%;
-    font-size: 19px;
-    border-radius: 7px;
   }
 
   .project-thumbnail {
@@ -1102,7 +1145,6 @@
 
   .project-info h3 {
     font-size: 14px;
-    margin-bottom: 4px;
   }
 
   .project-highlight {
@@ -1125,7 +1167,6 @@
   }
 
   .project-actions {
-    grid-column: 2 / 4;
     gap: 7px;
     padding-top: 10px;
   }
@@ -1186,15 +1227,11 @@
 
 /* ===== VERY SMALL MOBILE ===== */
 @media (max-width: 360px) {
-  .project-card {
-    grid-template-columns: 28px 44px minmax(0, 1fr);
+  .project-card,
+  .cdk-drag-preview {
+    grid-template-columns: 44px 44px minmax(0, 1fr);
     gap: 7px;
     padding: 8px;
-  }
-
-  .project-drag-handle {
-    width: 28px;
-    font-size: 17px;
   }
 
   .project-thumbnail {
@@ -1202,10 +1239,6 @@
     height: 44px;
   }
 
-  .project-actions .btn {
-    font-size: 11px;
-    padding: 8px 5px;
-  }
 }
 
 /* ===== ACCESSIBILITY ===== */

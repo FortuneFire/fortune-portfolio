@@ -17,7 +17,15 @@
             "main": "src/main.ts",
             "polyfills": "src/polyfills.ts",
             "tsConfig": "tsconfig.app.json",
-            "assets": ["src/favicon.ico", "src/assets"],
+            "assets": [
+              "src/favicon.ico",
+              "src/assets",
+              {
+                "glob": "robots.txt",
+                "input": "src/crawler",
+                "output": "/"
+              }
+            ],
             "styles": [
               "src/custom-theme.scss",
               "src/styles.css"
