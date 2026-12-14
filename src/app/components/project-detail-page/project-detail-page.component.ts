@@ -35,7 +35,7 @@ export class ProjectDetailPageComponent implements AfterViewChecked, OnDestroy {
     switchMap(slug => this.retryRequests.pipe(
       map(() => true),
       startWith(false),
-      exhaustMap(retrying => defer(() => this.portfolioService.getProjectBySlug(slug)).pipe(
+      exhaustMap(retrying => defer(() => this.portfolioService.getPublishedProjectBySlug(slug)).pipe(
         map((project): ProjectDetailState => project
           ? { status: 'loaded', project, retried: retrying }
           : { status: 'not-found', retried: retrying }),

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   FormsModule,
@@ -15,7 +15,8 @@ import {
   moveItemInArray
 } from '@angular/cdk/drag-drop';
 
-import { PortfolioService, Project } from '../../services/portfolio.service';
+import { Subscription } from 'rxjs';
+import { PortfolioService, Project, ProjectContentUpdate } from '../../services/portfolio.service';
 import {
   normalizeProjectSlug,
   PROJECT_SLUG_CHECK_FAILED_MESSAGE,
@@ -92,9 +93,14 @@ const SKILLS_CATALOGUE: { category: string; skills: string[] }[] = [
   templateUrl: './manage-projects.html',
   styleUrls: ['./manage-projects.css']
 })
-export class ManageProjectsComponent implements OnInit {
+export class ManageProjectsComponent implements OnInit, OnDestroy {
   private portfolioService = inject(PortfolioService);
   private fb = inject(FormBuilder);
+  private projectsSubscription?: Subscription;
+  private pendingPublication = new Map<string, {
+    displayedStatus: boolean | undefined;
+    latestProject: Project;
+  }>();
 
   projects: Project[] = [];
   selectedProject: Project | null = null;
@@ -104,6 +110,8 @@ export class ManageProjectsComponent implements OnInit {
 
   isUploading = false;
   isReordering = false;
+  publicationMessage = '';
+  publicationError = '';
 
   // Main image
   keyImageFile: File | null = null;
@@ -127,14 +135,24 @@ export class ManageProjectsComponent implements OnInit {
     this.loadProjects();
   }
 
+  ngOnDestroy(): void {
+    this.projectsSubscription?.unsubscribe();
+  }
+
   // -----------------------------
   // Load projects
   // -----------------------------
 
   loadProjects(): void {
-    this.portfolioService.getProjects().subscribe({
+    this.projectsSubscription?.unsubscribe();
+    this.projectsSubscription = this.portfolioService.getAdminProjects().subscribe({
       next: data => {
-        this.projects = data;
+        this.projects = data.map(project => {
+          const pending = project.id ? this.pendingPublication.get(project.id) : undefined;
+          if (!pending) return project;
+          pending.latestProject = project;
+          return { ...project, published: pending.displayedStatus };
+        });
 
         // Invalidate both pools to include new data from DB
         this.invalidateCategoryPool();
@@ -146,12 +164,60 @@ export class ManageProjectsComponent implements OnInit {
     });
   }
 
+  isPublicationPending(id: string | undefined): boolean {
+    return !!id && this.pendingPublication.has(id);
+  }
+
+  trackProject(index: number, project: Project): string | Project {
+    return project.id || project;
+  }
+
+  get hasPendingPublication(): boolean {
+    return this.pendingPublication.size > 0;
+  }
+
+  async togglePublication(project: Project): Promise<void> {
+    const id = project.id;
+    if (!id || !id.trim() || id.trim() !== id || id.includes('/')) {
+      this.publicationError = `Cannot change publication status for ${project.title}: project ID is missing or invalid.`;
+      this.publicationMessage = '';
+      return;
+    }
+    if (this.isReordering || this.pendingPublication.has(id)) return;
+    const current = this.projects.find(item => item.id === id);
+    if (!current) {
+      this.publicationError = `Cannot change publication status for ${project.title}: project not found.`;
+      this.publicationMessage = '';
+      return;
+    }
+
+    const publish = current.published !== true;
+    const pending = { displayedStatus: current.published, latestProject: current };
+    this.pendingPublication.set(id, pending);
+    this.publicationMessage = '';
+    this.publicationError = '';
+    try {
+      if (publish) await this.portfolioService.publishProject(id);
+      else await this.portfolioService.unpublishProject(id);
+      this.projects = this.projects.map(item => item.id === id ? { ...item, published: publish } : item);
+      this.publicationMessage = `${current.title} ${publish ? 'published' : 'unpublished'} successfully.`;
+    } catch (error) {
+      console.error('Error changing project publication:', error);
+      this.projects = this.projects.map(item =>
+        item.id === id ? { ...item, published: pending.latestProject.published } : item
+      );
+      this.publicationError = `Could not ${publish ? 'publish' : 'unpublish'} ${current.title}. Please try again.`;
+    } finally {
+      this.pendingPublication.delete(id);
+    }
+  }
+
   // -----------------------------
   // Drag-and-drop project ordering
   // -----------------------------
 
   async dropProject(event: CdkDragDrop<Project[]>): Promise<void> {
-    if (this.isReordering || event.previousIndex === event.currentIndex) {
+    if (this.isReordering || this.hasPendingPublication || event.previousIndex === event.currentIndex) {
       return;
     }
 
@@ -653,8 +719,7 @@ export class ManageProjectsComponent implements OnInit {
         galleryUrls = [...galleryUrls, ...uploadedUrls];
       }
 
-      const updates: Project = {
-        ...this.selectedProject,
+      const updates: ProjectContentUpdate = {
         title: formValue.title,
         slug,
         highlight: formValue.highlight,
@@ -665,7 +730,7 @@ export class ManageProjectsComponent implements OnInit {
         gallery: galleryUrls
       };
 
-      await this.portfolioService.updateProject(updates);
+      await this.portfolioService.updateProjectContent(projectId, updates);
 
       const imagesToDelete = [...this.removedGalleryImages];
       const previousKeyImage = this.selectedProject.keyIMG;
@@ -702,7 +767,7 @@ export class ManageProjectsComponent implements OnInit {
   // -----------------------------
 
   async deleteProject(projectId: string | undefined): Promise<void> {
-    if (!projectId) return;
+    if (!projectId || this.isPublicationPending(projectId)) return;
 
     const confirmed = confirm(
       'Are you sure you want to delete this project? This action cannot be undone.'

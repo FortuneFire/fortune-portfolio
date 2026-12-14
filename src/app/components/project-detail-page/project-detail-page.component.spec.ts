@@ -24,14 +24,14 @@ describe('ProjectDetailPageComponent', () => {
   }
 
   beforeEach(() => {
-    lookup = jasmine.createSpy('getProjectBySlug');
+    lookup = jasmine.createSpy('getPublishedProjectBySlug');
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
           { path: 'projects/:slug', component: ProjectDetailPageComponent },
           { path: 'portfolio', component: PortfolioStubComponent }
         ]),
-        { provide: PortfolioService, useValue: { getProjectBySlug: lookup } }
+        { provide: PortfolioService, useValue: { getPublishedProjectBySlug: lookup } }
       ]
     });
   });

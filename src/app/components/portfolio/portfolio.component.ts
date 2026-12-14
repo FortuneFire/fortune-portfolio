@@ -32,7 +32,7 @@ export class PortfolioComponent implements OnInit, OnDestroy {
       this.applyFilter();
     }));
 
-    this.subscriptions.add(this.portfolioService.getProjects().subscribe({
+    this.subscriptions.add(this.portfolioService.getPublishedProjects().subscribe({
       next: (projects) => {
 
         this.projects = projects;

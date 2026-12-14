@@ -27,7 +27,7 @@ describe('PortfolioComponent navigation', () => {
           { path: 'projects/:slug', component: ProjectRouteStubComponent }
         ]),
         provideLocationMocks(),
-        { provide: PortfolioService, useValue: { getProjects: () => of(projects) } }
+        { provide: PortfolioService, useValue: { getPublishedProjects: () => of(projects) } }
       ]
     });
   });

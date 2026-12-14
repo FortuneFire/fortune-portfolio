@@ -11,17 +11,19 @@ describe('ProjectFormComponent', () => {
   let fixture: ComponentFixture<ProjectFormComponent>;
 
   const portfolioServiceMock = {
-    getProjects: jasmine.createSpy('getProjects').and.returnValue(of([])),
+    getAdminProjects: jasmine.createSpy('getAdminProjects').and.returnValue(of([])),
     getEditingProject: jasmine.createSpy('getEditingProject').and.returnValue(null),
     setEditingProject: jasmine.createSpy('setEditingProject'),
     isSlugAvailable: jasmine.createSpy('isSlugAvailable').and.returnValue(Promise.resolve(true)),
     addProject: jasmine.createSpy('addProject').and.returnValue(Promise.resolve()),
-    updateProject: jasmine.createSpy('updateProject').and.returnValue(Promise.resolve())
+    updateProjectContent: jasmine.createSpy('updateProjectContent').and.returnValue(Promise.resolve())
   };
 
   const storageMock = {};
 
   beforeEach(async () => {
+    portfolioServiceMock.getAdminProjects.calls.reset();
+    portfolioServiceMock.getAdminProjects.and.returnValue(of([]));
     await TestBed.configureTestingModule({
       imports: [ProjectFormComponent],
       providers: [
@@ -42,11 +44,24 @@ describe('ProjectFormComponent', () => {
     portfolioServiceMock.isSlugAvailable.calls.reset();
     portfolioServiceMock.isSlugAvailable.and.returnValue(Promise.resolve(true));
     portfolioServiceMock.addProject.calls.reset();
-    portfolioServiceMock.updateProject.calls.reset();
+    portfolioServiceMock.updateProjectContent.calls.reset();
   });
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('loads admin projects including drafts for the form', () => {
+    const draft = {
+      id: 'draft', title: 'Draft', highlight: '', description: '',
+      categories: ['Draft category'], skills: [], published: false
+    };
+    portfolioServiceMock.getAdminProjects.and.returnValue(of([draft]));
+
+    component.ngOnInit();
+
+    expect(portfolioServiceMock.getAdminProjects).toHaveBeenCalled();
+    expect(component.projects).toEqual([draft]);
   });
 
   it('suggests a normalized slug as the title changes until manually edited', () => {
@@ -65,7 +80,7 @@ describe('ProjectFormComponent', () => {
 
   it('includes the normalized slug when updating a project', async () => {
     spyOn(window, 'alert');
-    portfolioServiceMock.updateProject.calls.reset();
+    portfolioServiceMock.updateProjectContent.calls.reset();
     portfolioServiceMock.isSlugAvailable.calls.reset();
     component.editingId = 'project-1';
     component.projectForm.patchValue({
@@ -77,9 +92,9 @@ describe('ProjectFormComponent', () => {
 
     await component.onSubmit();
 
-    expect(portfolioServiceMock.updateProject).toHaveBeenCalledWith(
+    expect(portfolioServiceMock.updateProjectContent).toHaveBeenCalledWith(
+      'project-1',
       jasmine.objectContaining({
-        id: 'project-1',
         slug: 'updated-project'
       })
     );
@@ -91,7 +106,7 @@ describe('ProjectFormComponent', () => {
 
   it('does not submit when the slug is empty', async () => {
     spyOn(window, 'alert');
-    portfolioServiceMock.updateProject.calls.reset();
+    portfolioServiceMock.updateProjectContent.calls.reset();
     component.editingId = 'project-1';
     component.projectForm.patchValue({
       title: 'Project',
@@ -102,12 +117,12 @@ describe('ProjectFormComponent', () => {
 
     await component.onSubmit();
 
-    expect(portfolioServiceMock.updateProject).not.toHaveBeenCalled();
+    expect(portfolioServiceMock.updateProjectContent).not.toHaveBeenCalled();
   });
 
   it('displays a duplicate slug message and does not update', async () => {
     spyOn(window, 'alert');
-    portfolioServiceMock.updateProject.calls.reset();
+    portfolioServiceMock.updateProjectContent.calls.reset();
     portfolioServiceMock.isSlugAvailable.calls.reset();
     portfolioServiceMock.isSlugAvailable.and.returnValue(Promise.resolve(false));
     component.editingId = 'project-1';
@@ -121,14 +136,14 @@ describe('ProjectFormComponent', () => {
     await component.onSubmit();
     fixture.detectChanges();
 
-    expect(portfolioServiceMock.updateProject).not.toHaveBeenCalled();
+    expect(portfolioServiceMock.updateProjectContent).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain(PROJECT_SLUG_IN_USE_MESSAGE);
   });
 
   it('does not save when slug availability cannot be checked', async () => {
     spyOn(window, 'alert');
     spyOn(console, 'error').and.stub();
-    portfolioServiceMock.updateProject.calls.reset();
+    portfolioServiceMock.updateProjectContent.calls.reset();
     portfolioServiceMock.isSlugAvailable.calls.reset();
     portfolioServiceMock.isSlugAvailable.and.returnValue(
       Promise.reject(new Error('Firestore unavailable'))
@@ -144,7 +159,7 @@ describe('ProjectFormComponent', () => {
     await component.onSubmit();
     fixture.detectChanges();
 
-    expect(portfolioServiceMock.updateProject).not.toHaveBeenCalled();
+    expect(portfolioServiceMock.updateProjectContent).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain(PROJECT_SLUG_CHECK_FAILED_MESSAGE);
   });
 });

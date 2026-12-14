@@ -101,7 +101,7 @@ export class ProjectFormComponent implements OnInit {
   }
 
   private loadProjects(): void {
-    this.portfolioService.getProjects().subscribe({
+    this.portfolioService.getAdminProjects().subscribe({
       next: (data) => this.projects = data,
       error: (err) => console.error('Error loading projects:', err)
     });
@@ -425,7 +425,7 @@ export class ProjectFormComponent implements OnInit {
 
       // 5. Firestore Action
       if (this.editingId) {
-        await this.portfolioService.updateProject({ ...projectData, id: this.editingId });
+        await this.portfolioService.updateProjectContent(this.editingId, projectData);
         alert('Project updated successfully!');
       } else {
         await this.portfolioService.addProject(projectData);

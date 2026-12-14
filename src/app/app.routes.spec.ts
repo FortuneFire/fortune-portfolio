@@ -23,12 +23,12 @@ describe('Public project detail route', () => {
       id: '1', slug: 'example', title: 'Example project', highlight: '', description: '',
       categories: ['Web'], skills: []
     };
-    const lookup = jasmine.createSpy('getProjectBySlug').and.resolveTo(project);
+    const lookup = jasmine.createSpy('getPublishedProjectBySlug').and.resolveTo(project);
     const auth = jasmine.createSpyObj('AuthenticationService', ['getAuthState']);
     TestBed.configureTestingModule({
       providers: [
         provideRouter(appRoutes),
-        { provide: PortfolioService, useValue: { getProjectBySlug: lookup, getProjects: () => of([project]) } },
+        { provide: PortfolioService, useValue: { getPublishedProjectBySlug: lookup, getPublishedProjects: () => of([project]) } },
         { provide: Auth, useValue: { onAuthStateChanged: (next: (user: null) => void) => {
           next(null);
           return () => {};
@@ -64,8 +64,13 @@ describe('Public project detail route', () => {
   });
 });
 
-describe('Project slug migration dashboard route', () => {
+describe('Dashboard navigation', () => {
   const auth = jasmine.createSpyObj('AuthenticationService', ['getAuthState']);
+  const removedRoutes = [
+    'project-slug-migration',
+    'project-publication-preview',
+    'project-publication-migration'
+  ];
 
   beforeEach(() => {
     auth.getAuthState.calls.reset();
@@ -76,32 +81,34 @@ describe('Project slug migration dashboard route', () => {
         provideNoopAnimations(),
         { provide: AuthenticationService, useValue: auth },
         { provide: Auth, useValue: {} },
-        { provide: PortfolioService, useValue: {} }
+        { provide: PortfolioService, useValue: { getAdminProjects: () => of([]) } }
       ]
     });
   });
 
-  it('renders the migration page on direct navigation for an admin', async () => {
-    const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/dashboard/project-slug-migration');
-
-    expect(TestBed.inject(Router).url).toBe('/dashboard/project-slug-migration');
-    expect(harness.routeNativeElement?.querySelector('app-project-slug-migration h1')?.textContent)
-      .toContain('Project Slug Migration');
-    expect(auth.getAuthState).toHaveBeenCalled();
+  it('keeps permanent dashboard routes and removes the completed migration routes', () => {
+    const dashboard = appRoutes.find(route => route.path === 'dashboard');
+    const paths = dashboard?.children?.map(route => route.path);
+    expect(paths).toContain('');
+    expect(paths).toContain('manage');
+    expect(paths).toContain('add');
+    for (const route of removedRoutes) expect(paths).not.toContain(route);
+    expect(dashboard?.canActivateChild?.length).toBeGreaterThan(0);
   });
 
-  it('navigates from the sidebar, marks the link active, and closes the drawer', async () => {
+  it('keeps permanent navigation and opens Manage Projects from the sidebar', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/dashboard');
     const root = harness.routeNativeElement;
     const sidebar = root?.querySelector('#dashboard-sidebar');
     const menuButton = root?.querySelector<HTMLButtonElement>('.menu-toggle');
-    const link = root?.querySelector<HTMLAnchorElement>(
-      'a[href="/dashboard/project-slug-migration"]'
-    );
+    const link = root?.querySelector<HTMLAnchorElement>('a[href="/dashboard/manage"]');
+    const nav = root?.querySelector('nav[aria-label="Dashboard navigation"]');
 
-    expect(link?.textContent).toContain('Project Slug Migration');
+    for (const label of ['Overview', 'Manage Projects', 'Add Project', 'Users', 'Settings']) {
+      expect(nav?.textContent).toContain(label);
+    }
+    expect(nav?.textContent).not.toContain('Migration');
     menuButton?.click();
     harness.detectChanges();
     expect(sidebar?.classList.contains('sidebar-open')).toBeTrue();
@@ -109,29 +116,21 @@ describe('Project slug migration dashboard route', () => {
     link?.click();
     await harness.fixture.whenStable();
     harness.detectChanges();
-
-    expect(TestBed.inject(Router).url).toBe('/dashboard/project-slug-migration');
-    expect(root?.querySelector('app-project-slug-migration h1')?.textContent)
-      .toContain('Project Slug Migration');
+    expect(TestBed.inject(Router).url).toBe('/dashboard/manage');
     expect(link?.classList.contains('active')).toBeTrue();
     expect(sidebar?.classList.contains('sidebar-open')).toBeFalse();
   });
 
-  it('redirects unauthenticated direct access to sign-in', async () => {
-    auth.getAuthState.and.returnValue(of(null));
-    const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/dashboard/project-slug-migration');
-
-    expect(TestBed.inject(Router).url).toBe('/sign-in');
-    expect(harness.routeNativeElement?.querySelector('app-project-slug-migration')).toBeNull();
-  });
-
-  it('redirects a signed-in non-admin away from the migration page', async () => {
-    auth.getAuthState.and.returnValue(of({ uid: 'not-admin' }));
-    const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/dashboard/project-slug-migration');
-
-    expect(TestBed.inject(Router).url).toBe('/');
-    expect(harness.routeNativeElement?.querySelector('app-project-slug-migration')).toBeNull();
-  });
+  for (const test of [
+    { user: null, destination: '/sign-in' },
+    { user: { uid: 'not-admin' }, destination: '/' }
+  ]) {
+    it(`redirects non-admin access to ${test.destination}`, async () => {
+      auth.getAuthState.and.returnValue(of(test.user));
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl('/dashboard/manage');
+      expect(TestBed.inject(Router).url).toBe(test.destination);
+      expect(harness.routeNativeElement?.querySelector('app-manage-projects')).toBeNull();
+    });
+  }
 });

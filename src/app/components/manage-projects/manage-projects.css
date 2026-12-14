@@ -235,6 +235,34 @@
   overflow-wrap: anywhere;
 }
 
+.publication-status {
+  display: inline-block;
+  margin: 0 0 9px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.publication-status.is-published {
+  background: #e8f7ed;
+  color: #166534;
+}
+
+.publication-message,
+.publication-error {
+  margin: 0;
+  color: #166534;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.publication-error {
+  color: #b42318;
+}
+
 .project-categories {
   display: flex;
   flex-wrap: wrap;
@@ -264,6 +292,7 @@
 /* ===== PROJECT ACTIONS ===== */
 .project-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px;
   flex-shrink: 0;
@@ -329,6 +358,15 @@
 .btn-edit {
   background: #2d89ef;
   color: #fff;
+}
+
+.btn-publication {
+  background: #166534;
+  color: #fff;
+}
+
+.btn-publication:hover:not(:disabled) {
+  background: #14532d;
 }
 
 .btn-edit:hover:not(:disabled) {
@@ -956,7 +994,7 @@
   }
 
   .project-actions .btn {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-width: 0;
     text-align: center;
   }

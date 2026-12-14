@@ -14,7 +14,11 @@ import {
   query,
   where,
   Timestamp,
-  DocumentData
+  DocumentData,
+  Query,
+  Transaction,
+  runTransaction,
+  serverTimestamp
 } from '@angular/fire/firestore';
 
 import {
@@ -28,57 +32,6 @@ import {
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { normalizeProjectSlug } from './project-slug';
-import {
-  planProjectSlugMigration,
-  ProjectSlugMigrationPlan,
-  ProjectSlugMigrationProject
-} from './project-slug-migration';
-
-export interface ProjectSlugMigrationSnapshotEntry {
-  id: string;
-  title: string | null;
-  slug: string | null;
-}
-
-export interface ProjectSlugMigrationPreview {
-  plan: ProjectSlugMigrationPlan;
-  snapshot: ProjectSlugMigrationSnapshotEntry[];
-}
-
-export interface ProjectSlugMigrationSkipDetail {
-  id: string;
-  reason: 'unusable-title';
-}
-
-export interface ProjectSlugMigrationFailedBatch {
-  batchId: number;
-  documentIds: string[];
-  error: string;
-}
-
-export type ProjectSlugMigrationStatus =
-  | 'success'
-  | 'completed-with-skipped'
-  | 'stale-preview'
-  | 'invalid-preview'
-  | 'partial-failure'
-  | 'complete-failure';
-
-export interface ProjectSlugMigrationResult {
-  status: ProjectSlugMigrationStatus;
-  cancelled: boolean;
-  plannedUpdateCount: number;
-  plannedDocumentIds: string[];
-  successfulDocumentIds: string[];
-  skippedDocumentIds: ProjectSlugMigrationSkipDetail[];
-  failedBatches: ProjectSlugMigrationFailedBatch[];
-  errorMessage?: string;
-}
-
-export interface ProjectSlugMigrationBatch {
-  update(documentRef: unknown, data: Record<string, unknown>): void;
-  commit(): Promise<void>;
-}
 
 // ----- PROJECT MODEL -----
 
@@ -113,6 +66,9 @@ export interface Project {
   updatedAt?: Timestamp;      // Last update timestamp
 }
 
+export type ProjectCreationInput = Omit<Project, 'id' | 'published' | 'publishedAt'>;
+export type ProjectContentUpdate = Omit<ProjectCreationInput, 'createdAt' | 'updatedAt'>;
+
 @Injectable({
   providedIn: 'root'
 })
@@ -122,44 +78,69 @@ export class PortfolioService {
 
   // ----- GET PROJECTS -----
 
-  getProjects(): Observable<Project[]> {
-    const projectsCollection = collection(this.firestore, 'projects');
-
-    return (collectionData(projectsCollection, {
-      idField: 'id'
-    }) as Observable<Project[]>).pipe(
-      map(projects =>
-        projects.sort((a, b) => {
-          const orderA = a.order ?? Number.MAX_SAFE_INTEGER;
-          const orderB = b.order ?? Number.MAX_SAFE_INTEGER;
-
-          return orderA - orderB;
-        })
-      )
+  getPublishedProjects(): Observable<Project[]> {
+    const projects = collection(this.firestore, 'projects');
+    return this.readProjectList(query(projects, where('published', '==', true))).pipe(
+      map(projects => this.sortProjects(projects))
     );
   }
 
-  async getProjectBySlug(slug: string): Promise<Project | null> {
-    const normalizedSlug = normalizeProjectSlug(slug);
-    if (!normalizedSlug) return null;
-
-    const documents = await this.findProjectsBySlug(normalizedSlug);
-    if (documents.length === 0) return null;
-    if (documents.length > 1) {
-      throw new Error(`Data integrity error: multiple projects have the slug "${normalizedSlug}".`);
-    }
-
-    const project = documents[0];
-    return { ...project.data() as Project, id: project.id };
+  getAdminProjects(): Observable<Project[]> {
+    return this.readProjectList(collection(this.firestore, 'projects')).pipe(
+      map(projects => this.sortProjects(projects))
+    );
   }
 
-  protected async findProjectsBySlug(
-    slug: string
+  protected readProjectList(projects: Query<DocumentData>): Observable<Project[]> {
+    return collectionData(projects, { idField: 'id' }) as Observable<Project[]>;
+  }
+
+  private sortProjects(projects: Project[]): Project[] {
+    return projects.sort((a, b) => {
+      const orderA = a.order ?? Number.MAX_SAFE_INTEGER;
+      const orderB = b.order ?? Number.MAX_SAFE_INTEGER;
+
+      return orderA - orderB;
+    });
+  }
+
+  async getPublishedProjectBySlug(slug: string): Promise<Project | null> {
+    const normalizedSlug = normalizeProjectSlug(slug);
+    if (!normalizedSlug) return null;
+    const projects = collection(this.firestore, 'projects');
+    const documents = await this.readProjectDocuments(query(
+      projects,
+      where('slug', '==', normalizedSlug),
+      where('published', '==', true)
+    ));
+    return this.projectFromSlugResults(normalizedSlug, documents);
+  }
+
+  async getAdminProjectById(id: string): Promise<Project | null> {
+    if (!id) throw new Error('Project ID is required.');
+    const snapshot = await this.readProjectById(id);
+    return snapshot.exists() ? { ...snapshot.data() as Project, id: snapshot.id } : null;
+  }
+
+  protected readProjectById(id: string) {
+    return getDoc(doc(this.firestore, 'projects', id));
+  }
+
+  protected async readProjectDocuments(
+    projects: Query<DocumentData>
   ): Promise<Array<{ id: string; data(): DocumentData }>> {
-    const projectsCollection = collection(this.firestore, 'projects');
-    const slugQuery = query(projectsCollection, where('slug', '==', slug));
-    const snapshot = await getDocs(slugQuery);
-    return snapshot.docs;
+    return (await getDocs(projects)).docs;
+  }
+
+  private projectFromSlugResults(
+    slug: string,
+    documents: Array<{ id: string; data(): DocumentData }>
+  ): Project | null {
+    if (documents.length === 0) return null;
+    if (documents.length > 1) {
+      throw new Error(`Data integrity error: multiple projects have the slug "${slug}".`);
+    }
+    return { ...documents[0].data() as Project, id: documents[0].id };
   }
 
   async isSlugAvailable(slug: string, excludeProjectId?: string): Promise<boolean> {
@@ -178,355 +159,80 @@ export class PortfolioService {
       projectsCollection,
       where('slug', '==', slug)
     );
-    const snapshot = await getDocs(slugQuery);
-
-    return snapshot.docs.map(project => project.id);
-  }
-
-  // ----- SLUG MIGRATION PREVIEW AND EXECUTION -----
-
-  async generateProjectSlugMigrationPreview(): Promise<ProjectSlugMigrationPreview> {
-    const snapshot = await this.readProjectSlugMigrationSnapshot();
-    const plannerProjects: ProjectSlugMigrationProject[] = snapshot.map(project => ({
-      id: project.id,
-      title: project.title,
-      slug: project.slug
-    }));
-
-    return {
-      plan: this.planProjectSlugMigrationForSnapshot(plannerProjects),
-      snapshot
-    };
-  }
-
-  async previewProjectSlugMigration(): Promise<ProjectSlugMigrationPreview> {
-    return this.generateProjectSlugMigrationPreview();
-  }
-
-  async confirmProjectSlugMigration(
-    preview: ProjectSlugMigrationPreview
-  ): Promise<ProjectSlugMigrationResult> {
-    const currentSnapshot = await this.readProjectSlugMigrationSnapshot();
-
-    if (!this.projectSlugMigrationSnapshotMatches(preview.snapshot, currentSnapshot)) {
-      return {
-        status: 'stale-preview',
-        cancelled: true,
-        plannedUpdateCount: 0,
-        plannedDocumentIds: [],
-        successfulDocumentIds: [],
-        skippedDocumentIds: [],
-        failedBatches: [],
-        errorMessage: 'The project collection changed after the preview was generated. Generate a new preview before migrating.'
-      };
-    }
-
-    const recalculatedPlan = this.planProjectSlugMigrationForSnapshot(
-      currentSnapshot.map(project => ({
-        id: project.id,
-        title: project.title,
-        slug: project.slug
-      }))
-    );
-
-    if (!this.projectSlugMigrationPlansMatch(preview.plan, recalculatedPlan)) {
-      return {
-        status: 'invalid-preview',
-        cancelled: true,
-        plannedUpdateCount: recalculatedPlan.updates.length,
-        plannedDocumentIds: recalculatedPlan.updates.map(update => update.id),
-        successfulDocumentIds: [],
-        skippedDocumentIds: recalculatedPlan.skipped.map(skip => ({
-          id: skip.id,
-          reason: skip.reason
-        })),
-        failedBatches: [],
-        errorMessage: 'The preview plan was modified after generation. Generate a new preview before migrating.'
-      };
-    }
-
-    if (recalculatedPlan.updates.length === 0) {
-      return {
-        status: recalculatedPlan.skipped.length > 0
-          ? 'completed-with-skipped'
-          : 'success',
-        cancelled: false,
-        plannedUpdateCount: 0,
-        plannedDocumentIds: [],
-        successfulDocumentIds: [],
-        skippedDocumentIds: recalculatedPlan.skipped.map(skip => ({
-          id: skip.id,
-          reason: skip.reason
-        })),
-        failedBatches: []
-      };
-    }
-
-    const successfulDocumentIds: string[] = [];
-    const failedBatches: ProjectSlugMigrationFailedBatch[] = [];
-    const batchSize = 500;
-
-    for (
-      let startIndex = 0;
-      startIndex < recalculatedPlan.updates.length;
-      startIndex += batchSize
-    ) {
-      const batchUpdates = recalculatedPlan.updates.slice(startIndex, startIndex + batchSize);
-      const batchId = Math.floor(startIndex / batchSize) + 1;
-      const documentIds = batchUpdates.map(update => update.id);
-
-      try {
-        const batch = this.createProjectSlugMigrationBatch();
-
-        for (const update of batchUpdates) {
-          batch.update(
-            this.getProjectSlugMigrationDocumentReference(update.id),
-            { slug: update.to }
-          );
-        }
-
-        await batch.commit();
-        successfulDocumentIds.push(...documentIds);
-      } catch (error) {
-        failedBatches.push({
-          batchId,
-          documentIds,
-          error: this.getProjectSlugMigrationErrorMessage(error)
-        });
-      }
-    }
-
-    const skippedDocumentIds = recalculatedPlan.skipped.map(skip => ({
-      id: skip.id,
-      reason: skip.reason
-    }));
-
-    if (failedBatches.length === 0) {
-      return {
-        status: skippedDocumentIds.length > 0
-          ? 'completed-with-skipped'
-          : 'success',
-        cancelled: false,
-        plannedUpdateCount: recalculatedPlan.updates.length,
-        plannedDocumentIds: recalculatedPlan.updates.map(update => update.id),
-        successfulDocumentIds,
-        skippedDocumentIds,
-        failedBatches: []
-      };
-    }
-
-    if (successfulDocumentIds.length === 0) {
-      return {
-        status: 'complete-failure',
-        cancelled: false,
-        plannedUpdateCount: recalculatedPlan.updates.length,
-        plannedDocumentIds: recalculatedPlan.updates.map(update => update.id),
-        successfulDocumentIds,
-        skippedDocumentIds,
-        failedBatches
-      };
-    }
-
-    return {
-      status: 'partial-failure',
-      cancelled: false,
-      plannedUpdateCount: recalculatedPlan.updates.length,
-      plannedDocumentIds: recalculatedPlan.updates.map(update => update.id),
-      successfulDocumentIds,
-      skippedDocumentIds,
-      failedBatches
-    };
-  }
-
-  async confirmSlugMigration(
-    preview: ProjectSlugMigrationPreview
-  ): Promise<ProjectSlugMigrationResult> {
-    return this.confirmProjectSlugMigration(preview);
-  }
-
-  async applyProjectSlugMigration(
-    preview: ProjectSlugMigrationPreview
-  ): Promise<ProjectSlugMigrationResult> {
-    return this.confirmProjectSlugMigration(preview);
-  }
-
-  protected planProjectSlugMigrationForSnapshot(
-    projects: readonly ProjectSlugMigrationProject[]
-  ): ProjectSlugMigrationPlan {
-    return planProjectSlugMigration(projects);
-  }
-
-  protected async readProjectSlugMigrationSnapshot(): Promise<ProjectSlugMigrationSnapshotEntry[]> {
-    const projectsCollection = collection(this.firestore, 'projects');
-    const snapshot = await getDocs(projectsCollection);
-
-    return snapshot.docs
-      .map(projectSnapshot => {
-        const data = projectSnapshot.data() as Partial<Project>;
-        return {
-          id: projectSnapshot.id,
-          title: typeof data.title === 'string' ? data.title : null,
-          slug: typeof data.slug === 'string' ? data.slug : null
-        };
-      })
-      .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  }
-
-  protected createProjectSlugMigrationBatch(): ProjectSlugMigrationBatch {
-    return writeBatch(this.firestore) as unknown as ProjectSlugMigrationBatch;
-  }
-
-  protected getProjectSlugMigrationDocumentReference(
-    documentId: string
-  ): unknown {
-    return doc(this.firestore, 'projects', documentId);
-  }
-
-  private projectSlugMigrationSnapshotMatches(
-    previewSnapshot: readonly ProjectSlugMigrationSnapshotEntry[],
-    currentSnapshot: readonly ProjectSlugMigrationSnapshotEntry[]
-  ): boolean {
-    if (previewSnapshot.length !== currentSnapshot.length) {
-      return false;
-    }
-
-    for (let index = 0; index < previewSnapshot.length; index += 1) {
-      const previewProject = previewSnapshot[index];
-      const currentProject = currentSnapshot[index];
-
-      if (
-        previewProject.id !== currentProject.id
-        || previewProject.title !== currentProject.title
-        || previewProject.slug !== currentProject.slug
-      ) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private projectSlugMigrationPlansMatch(
-    suppliedPlan: ProjectSlugMigrationPlan,
-    recalculatedPlan: ProjectSlugMigrationPlan
-  ): boolean {
-    if (
-      suppliedPlan.updates.length !== recalculatedPlan.updates.length
-      || suppliedPlan.skipped.length !== recalculatedPlan.skipped.length
-      || suppliedPlan.retained.length !== recalculatedPlan.retained.length
-    ) {
-      return false;
-    }
-
-    for (let index = 0; index < suppliedPlan.updates.length; index += 1) {
-      const supplied = suppliedPlan.updates[index];
-      const recalculated = recalculatedPlan.updates[index];
-
-      if (
-        supplied.id !== recalculated.id
-        || supplied.from !== recalculated.from
-        || supplied.to !== recalculated.to
-        || supplied.reason !== recalculated.reason
-      ) {
-        return false;
-      }
-    }
-
-    for (let index = 0; index < suppliedPlan.skipped.length; index += 1) {
-      const supplied = suppliedPlan.skipped[index];
-      const recalculated = recalculatedPlan.skipped[index];
-
-      if (
-        supplied.id !== recalculated.id
-        || supplied.reason !== recalculated.reason
-        || supplied.title !== recalculated.title
-      ) {
-        return false;
-      }
-    }
-
-    for (let index = 0; index < suppliedPlan.retained.length; index += 1) {
-      const supplied = suppliedPlan.retained[index];
-      const recalculated = recalculatedPlan.retained[index];
-
-      if (
-        supplied.id !== recalculated.id
-        || supplied.slug !== recalculated.slug
-      ) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private getProjectSlugMigrationErrorMessage(error: unknown): string {
-    return error instanceof Error
-      ? error.message
-      : String(error);
+    const snapshot = await this.readProjectDocuments(slugQuery);
+    return snapshot.map(project => project.id);
   }
 
   // ----- ADD PROJECT -----
 
-  async addProject(project: Project): Promise<void> {
-    const projectsCollection = collection(this.firestore, 'projects');
-
-    const { id, ...data } = project;
-
-    await addDoc(projectsCollection, data);
+  async addProject(project: ProjectCreationInput): Promise<void> {
+    const { createdAt, updatedAt } = project;
+    await this.addProjectDocument({
+      ...this.projectContentData(project),
+      ...(createdAt !== undefined && { createdAt }),
+      ...(updatedAt !== undefined && { updatedAt }),
+      published: false
+    });
   }
 
-  // ----- UPDATE PROJECT -----
+  protected async addProjectDocument(data: DocumentData): Promise<void> {
+    await addDoc(collection(this.firestore, 'projects'), data);
+  }
 
-  async updateProject(project: Project): Promise<void> {
-    if (!project.id) {
-      throw new Error('Cannot update project: Project ID is missing.');
-    }
+  async updateProjectContent(id: string, content: ProjectContentUpdate): Promise<void> {
+    if (!id) throw new Error('Project ID is required.');
+    await this.updateProjectDocument(id, this.projectContentData(content));
+  }
 
-    const projectRef = doc(this.firestore, 'projects', project.id);
+  protected async updateProjectDocument(id: string, data: DocumentData): Promise<void> {
+    await updateDoc(doc(this.firestore, 'projects', id), data);
+  }
 
-    const data = {
-      title: project.title,
-      highlight: project.highlight,
-      description: project.description,
-      categories: project.categories,
-      skills: project.skills,
-      ...(project.slug !== undefined && {
-        slug: project.slug
-      }),
-      ...(project.published !== undefined && {
-        published: project.published
-      }),
-      ...(project.publishedAt !== undefined && {
-        publishedAt: project.publishedAt
-      }),
-      ...(project.liveUrl !== undefined && {
-        liveUrl: project.liveUrl
-      }),
-      ...(project.githubUrl !== undefined && {
-        githubUrl: project.githubUrl
-      }),
-      ...(project.seoTitle !== undefined && {
-        seoTitle: project.seoTitle
-      }),
-      ...(project.seoDescription !== undefined && {
-        seoDescription: project.seoDescription
-      }),
-      ...(project.keyIMG !== undefined && {
-        keyIMG: project.keyIMG
-      }),
-      ...(project.gallery !== undefined && {
-        gallery: project.gallery
-      }),
-      ...(project.order !== undefined && {
-        order: project.order
-      }),
-      ...(project.updatedAt !== undefined && {
-        updatedAt: project.updatedAt
-      })
+  private projectContentData(content: ProjectContentUpdate): ProjectContentUpdate {
+    const {
+      title, highlight, description, categories, skills, slug, keyIMG, gallery, galleryAlt,
+      order, liveUrl, githubUrl, seoTitle, seoDescription
+    } = content;
+    return {
+      title, highlight, description, categories, skills,
+      ...(slug !== undefined && { slug }),
+      ...(keyIMG !== undefined && { keyIMG }),
+      ...(gallery !== undefined && { gallery }),
+      ...(galleryAlt !== undefined && { galleryAlt }),
+      ...(order !== undefined && { order }),
+      ...(liveUrl !== undefined && { liveUrl }),
+      ...(githubUrl !== undefined && { githubUrl }),
+      ...(seoTitle !== undefined && { seoTitle }),
+      ...(seoDescription !== undefined && { seoDescription })
     };
+  }
 
-    await updateDoc(projectRef, data);
+  async publishProject(id: string): Promise<void> {
+    await this.setProjectPublication(id, true);
+  }
+
+  async unpublishProject(id: string): Promise<void> {
+    await this.setProjectPublication(id, false);
+  }
+
+  private async setProjectPublication(id: string, published: boolean): Promise<void> {
+    if (!id) throw new Error('Project ID is required.');
+    const projectRef = doc(this.firestore, 'projects', id);
+    await this.runProjectTransaction(async transaction => {
+      const snapshot = await transaction.get(projectRef);
+      if (!snapshot.exists()) throw new Error(`Project not found: ${id}`);
+      if (published) {
+        if (snapshot.data()['published'] !== true) {
+          transaction.update(projectRef, { published: true, publishedAt: serverTimestamp() });
+        }
+      } else if (snapshot.data()['published'] !== false) {
+        transaction.update(projectRef, { published: false });
+      }
+    });
+  }
+
+  protected runProjectTransaction<T>(operation: (transaction: Transaction) => Promise<T>): Promise<T> {
+    return runTransaction(this.firestore, operation);
   }
 
   // ----- SAVE PROJECT ORDER -----
